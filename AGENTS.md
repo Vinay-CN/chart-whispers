@@ -4,7 +4,7 @@ Read this file fully before doing any work in this repo. It is the source of tru
 
 ## 1. What we are building
 
-**Chart Whispers** — a free, cross-device app that stores my support/resistance levels for Indian NSE F&O stocks, shows which stocks are near those levels, displays them in a multi-chart watch board, and sends me Telegram alerts.
+**Chart Whispers** — a free, cross-device app for my manual NSE F&O analysis. It stores my levels, scans all 230 tracked stocks, shows charts and reference levels, sends Telegram and Web Push notifications, and helps me review my levels over time.
 
 ### The problem (owner's pain points)
 1. Lines I draw on charts every day disappear.
@@ -19,7 +19,6 @@ Levels live in **my own cloud database**, not inside a charting app. The dashboa
 - No order placement or trading of any kind.
 - No buy/sell recommendations or signals presented as advice.
 - No paid services. Everything must run at ₹0.
-- No screenshot-to-levels AI import in v1 (post-contest idea).
 
 ## 2. Stack (all free)
 
@@ -29,12 +28,13 @@ Levels live in **my own cloud database**, not inside a charting app. The dashboa
 | Auth + DB + sync | Supabase (Postgres, Auth, Row Level Security) — free tier |
 | Charts | TradingView `lightweight-charts` (open source) |
 | Grid | `react-grid-layout` (drag, resize, rearrange) |
-| Alerts | Telegram Bot API |
+| Alerts | Telegram Bot API + browser Web Push with VAPID |
 | Live prices | Angel One SmartAPI (free) behind a `PriceProvider` interface |
 | Worker | Node + TypeScript process (`/worker`), runs locally or on a free host |
 | Tests | Vitest (unit), Playwright (e2e + screenshots) |
 | Hosting | Vercel free tier (app) |
-| PWA | Installable on phone (manifest + service worker) |
+| PWA | Installable, offline-capable on phone (manifest + service worker) |
+| Screenshot import | Browser-side OpenCV.js line detection or manual clicks after two-point price-axis calibration |
 
 ## 3. Repo layout
 
@@ -69,6 +69,7 @@ levels(
   t1 timestamptz, p1 numeric, t2 timestamptz, p2 numeric,
   timeframe text default '1d',
   notes text, tags text[],
+  source_timeframe text,      -- optional provenance when copied from another timeframe
   active boolean default true,
   created_at timestamptz default now(),
   last_reviewed_at timestamptz
@@ -107,11 +108,62 @@ user_settings(
   approach_pct numeric default 0.5,
   cooldown_min int default 30,
   telegram_chat_id text,
-  alerts_enabled boolean default true
+  alerts_enabled boolean default true,
+  distance_mode text default 'percent', -- percent or ATR
+  quiet_start time, quiet_end time,
+  premarket_digest boolean default false,
+  postmarket_summary boolean default false,
+  stale_review_days int,
+  push_enabled boolean default false
 )
+
+level_alert_settings(
+  level_id uuid pk fk levels, user_id uuid,
+  approach_pct numeric, cooldown_min int,
+  approaching_enabled boolean default true,
+  touched_enabled boolean default true,
+  broken_enabled boolean default true,
+  telegram_enabled boolean default true,
+  push_enabled boolean default true
+)
+
+level_templates(
+  id uuid pk, user_id uuid, name text,
+  levels jsonb, created_at timestamptz default now()
+)
+
+push_subscriptions(
+  id uuid pk, user_id uuid,
+  endpoint text, p256dh text, auth_secret text,
+  created_at timestamptz default now()
+)
+
+reference_levels(
+  id uuid pk, user_id uuid, symbol text,
+  kind text, timeframe text, price_low numeric, price_high numeric,
+  expiry date, as_of timestamptz, computed_at timestamptz default now()
+)
+
+oi_snapshots(
+  id uuid pk, user_id uuid, symbol text, expiry date, strike numeric,
+  option_type text, open_interest numeric, oi_change numeric,
+  captured_at timestamptz default now()
+)
+
+journal_entries(
+  id uuid pk, level_id uuid fk levels, user_id uuid,
+  note text, created_at timestamptz default now()
+)
+
+backtest_runs(
+  id uuid pk, user_id uuid, level_id uuid fk levels,
+  timeframe text, from_at timestamptz, to_at timestamptz,
+  result jsonb, created_at timestamptz default now()
+)
+
 ```
 
-Enable RLS on every table. On user-owned tables, restrict reads and writes to `user_id = auth.uid()`. Event and outcome ownership must match the parent level. On `level_state`, deny browser roles all access. The service-role worker maintains the checkpoint, and a database trigger initializes or resets it after level edits.
+Enable RLS on every table. On user-owned tables, including the added tables, restrict reads and writes to `user_id = auth.uid()`. Enforce matching parent ownership on level-linked rows. Event and outcome ownership must match the parent level. On `level_state`, deny browser roles all access. The service-role worker maintains the checkpoint, and a database trigger initializes or resets it after level edits.
 
 Keep one checkpoint per level. Initialize its candle watermark to the revision start (or reactivation time), then advance it to each consumed candle close. Preserve `last_sent` on reset. For each worker decision, lock the level then its checkpoint, verify the revision and active flag, and commit state, outcome and any alert event together before dispatch. A send reservation counts toward cooldown while its result is unknown. Store confirmed Telegram acceptance as `sent`, a definite rejection as `failed`, and an ambiguous or interrupted attempt as `unknown`. Never resend an unknown attempt. Track delivery on `alert_events` itself.
 
@@ -175,27 +227,31 @@ interface PriceProvider {
 - `AngelOneProvider` — Angel One SmartAPI. Log in with client code + PIN + TOTP from env. Map symbols → tokens via the scrip master. Batch LTP requests in chunks (check SmartAPI docs for the per-request limit and rate limits; respect them). Re-login daily when the session expires.
 - Select with env `PRICE_PROVIDER=mock|angel`.
 - UI throttles price updates to every 3 s. Worker polls every 60 s.
+- Support 5m, 15m, 1h, 1D and 1W candles. Fetch option-chain OI for the current expiry when the provider supports it. Show data freshness and unavailable values explicitly.
 
-## 7. Screens
+## 7. Full product screens and workflows
 
-1. **Levels** — pick a symbol (search the F&O list), add S1/S2/R1/R2 or custom; single price or zone; notes, tags, active toggle, "mark reviewed". CSV import/export.
-2. **Dashboard** — table of all symbols with levels: price, nearest level (label + kind), distance %, status chip. Sort by distance. Filters (below).
+1. **Levels** — pick a symbol (search the F&O list), add S1/S2/R1/R2 or custom; single price or zone; notes, tags, active toggle, "mark reviewed". CSV import/export, full data export, copy levels across timeframes, reusable templates, per-level journal and per-level alert settings. Import from a screenshot by calibrating two price-axis points, then detecting horizontal lines in-browser with OpenCV.js or clicking lines manually. Show every candidate for confirmation before saving.
+2. **Dashboard** — table of all symbols with levels: price, nearest level (label + kind), distance in % or ATR units, status chip, expiry badge, lot size and OI change. Sort by distance. Filters (below) and a sector proximity heatmap.
 3. **Watch Board** — the headline feature:
-   - Filters: near_resistance, near_support, broke_out_today, broke_down_today, in_zone; sector multi-select; max distance % slider.
+   - Filters: near_resistance, near_support, broke_out_today, broke_down_today, in_zone; sector multi-select; max distance in % or ATR units.
    - Matching stocks render as a grid of mini `lightweight-charts` with saved levels drawn (support green, resistance orange, zones as bands).
    - `react-grid-layout`: draggable, resizable; presets 2×2 / 3×3 / 4×4; optional **group by sector** (collapsible sections).
    - Chart header: symbol, LTP, nearest level, distance % (colour-coded). Click → full chart.
    - Save named boards (filters + layout) to Supabase so they sync across devices.
    - Performance: max 16 charts per page, lazy-mount on scroll into view, throttled updates.
    - Mobile (< 768 px): single-column swipe list, no drag/resize.
-4. **Chart / [symbol]** — full candle chart; click to add a horizontal level; drag a level to edit; levels saved instantly.
-5. **Stats** — level hit rate per symbol and overall; recent alert history.
-6. **Settings** — approach %, cooldown, Telegram connect (show bot link + chat-id step), alerts on/off.
+4. **Chart / [symbol]** — full candle chart for 5m/15m/1h/1D/1W; click to add a horizontal level; drag a level to edit; levels saved instantly. Show PDH/PDL, weekly and monthly highs/lows, classic pivots, CPR and current-expiry maximum call/put OI strikes separately from my levels. A reference level can be adopted as my level.
+5. **Stats and learning** — level hit rate overall, per symbol, timeframe and sector; recent alert history, journal entries and a historical candle backtest of my levels.
+6. **Settings** — approach %, cooldown, Telegram connect (show bot link + chat-id step), Web Push subscription and VAPID, alert channels, quiet hours, digest preferences, stale-level review interval, distance mode, full data export and account deletion.
 
-## 8. Telegram alerts
+Across screens, provide an offline-capable PWA, dark mode and keyboard shortcuts. Offline edits queue safely and reconcile when connectivity returns.
+
+## 8. Notifications and summaries
 
 - Message format: `🔔 TATASTEEL approaching R1 (₹152.40) — LTP ₹151.95, 0.30% away` / `✅ touched` / `🚀 broke out` / `🔻 broke down`.
-- Include a deep link to the chart page.
+- Include a deep link to the chart page. Deliver eligible event alerts through Telegram and Web Push according to global and per-level settings.
+- Apply quiet hours to notifications. Provide a pre-market digest, post-market summary and stale-level review reminders using the configured schedule and market calendar.
 - Wording is informational only. No "buy"/"sell" language.
 
 ## 9. Security rules (non-negotiable)
@@ -254,17 +310,25 @@ Match cost to difficulty, and write down why each time:
 - Commit small and often with conventional commits. Never squash the whole project into one commit; the commit history is judged.
 - Link commits and PRs to issues (`fixes #12`).
 
-## 12. Definition of done (MVP)
+## 12. Definition of done (full product)
 
-- [ ] Levels add/edit/delete, synced between laptop and phone (same account)
-- [ ] Dashboard sorted by distance with working filters
-- [ ] Watch Board with filters, sector grouping, drag/resize, saved boards
-- [ ] Telegram alerts with cooldown + hysteresis, market hours only
-- [ ] Mock provider + Angel One provider, switchable by env
-- [ ] All `/lib/core` logic unit-tested; `npm test` green
-- [ ] Installable PWA
-- [ ] README, ARCHITECTURE.md, Mermaid diagrams, screenshots in `/docs`
-- [ ] Live URL on Vercel (works in demo mode with MockProvider, no login secrets needed for judges)
-- [ ] GitHub Actions CI green; at least one scheduled workflow
-- [ ] Evidence Pack complete for all 8 stages
-- [ ] Tagged GitHub release `v1.0.0` with run instructions
+- [ ] Levels add/edit/delete, review, journal, CSV import/export and full data export sync across laptop and phone.
+- [ ] Screenshot import calibrates two price-axis points, detects horizontal candidates in-browser or accepts manual clicks, and saves only owner-confirmed levels.
+- [ ] Copy levels across timeframes and apply saved level templates.
+- [ ] Dashboard ranks all 230 tracked stocks with working filters, %/ATR distance, expiry badges, lot size and OI change.
+- [ ] Watch Board filters, sector grouping, drag/resize, saved boards, mobile layout and up to 16 responsive charts.
+- [ ] Full charts support 5m, 15m, 1h, 1D and 1W and direct level editing.
+- [ ] PDH/PDL, weekly/monthly H/L, classic pivots, CPR and current-expiry max call/put OI reference levels display separately and can be adopted.
+- [ ] Sector proximity heatmap shows the tracked universe and links to matching stocks.
+- [ ] Telegram and Web Push alerts respect market hours, cooldown, hysteresis, per-level settings and quiet hours.
+- [ ] Pre-market digest, post-market summary and stale-level review reminders work with the market calendar.
+- [ ] Stats show hit rates overall and by symbol, timeframe and sector, with recent alerts and journal context.
+- [ ] Historical candle backtests of my levels show the period, timeframe, assumptions and outcomes.
+- [ ] Mock and Angel One providers are switchable by env; live OI and expiry data show freshness.
+- [ ] All `/lib/core` logic is unit-tested and `npm test` is green.
+- [ ] Installable offline PWA, dark mode and keyboard shortcuts work on supported devices.
+- [ ] Full data export includes levels, settings, boards, alerts, outcomes, journal, templates and backtest results. Account deletion removes all user data, subscriptions and associated worker state.
+- [ ] README, ARCHITECTURE.md, Mermaid diagrams and screenshots are current.
+- [ ] Vercel demo works with MockProvider and no broker secrets; all recurring services cost ₹0.
+- [ ] GitHub Actions PR CI and a scheduled workflow are green.
+- [ ] Evidence Pack covers all eight stages, and the tagged `v1.0.0` release includes run instructions.

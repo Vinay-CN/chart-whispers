@@ -17,6 +17,10 @@ flowchart LR
     core["Pure level and alert rules"]
     tg["Telegram Bot API"]
     chat["Owner chat"]
+    push["Web Push · VAPID"]
+    vision["Browser screenshot calibration and line detection"]
+    references["Reference calculations and OI snapshots"]
+    historical["Historical candle backtests"]
     browser -->|sign in| auth
     browser -->|user JWT and anon key| db
     browser -->|quotes and candles| server
@@ -29,6 +33,14 @@ flowchart LR
     worker <-->|levels, settings, events and outcomes| db
     worker -->|message and chart link| tg
     tg --> chat
+    worker --> push
+    push --> browser
+    browser --> vision
+    provider --> references
+    references --> db
+    browser --> historical
+    historical --> core
+    historical --> db
 ```
 
 ## 2. One worker tick
@@ -93,6 +105,15 @@ This shows the ordinary progression. For support, a break closes below the low e
 ```mermaid
 erDiagram
     AUTH_USERS ||--o{ LEVELS : owns
+    AUTH_USERS ||--o{ PUSH_SUBSCRIPTIONS : owns
+    AUTH_USERS ||--o{ LEVEL_TEMPLATES : owns
+    AUTH_USERS ||--o{ REFERENCE_LEVELS : caches
+    AUTH_USERS ||--o{ OI_SNAPSHOTS : caches
+    AUTH_USERS ||--o{ BACKTEST_RUNS : owns
+    AUTH_USERS ||--o{ JOURNAL_ENTRIES : owns
+    LEVELS ||--o| LEVEL_ALERT_SETTINGS : configures
+    LEVELS ||--o{ JOURNAL_ENTRIES : documents
+    LEVELS ||--o{ BACKTEST_RUNS : evaluates
     AUTH_USERS ||--o{ ALERT_EVENTS : owns
     AUTH_USERS ||--o{ LEVEL_OUTCOMES : owns
     AUTH_USERS ||--o{ BOARDS : saves
@@ -119,6 +140,7 @@ erDiagram
         numeric p2
         text timeframe
         text notes
+        text source_timeframe
         text_array tags
         boolean active
         timestamptz created_at
@@ -151,6 +173,67 @@ erDiagram
         timestamptz open_touch_at
         jsonb last_sent
     }
+    LEVEL_ALERT_SETTINGS {
+        uuid level_id PK,FK
+        uuid user_id FK
+        numeric approach_pct
+        int cooldown_min
+        boolean approaching_enabled
+        boolean touched_enabled
+        boolean broken_enabled
+        boolean telegram_enabled
+        boolean push_enabled
+    }
+    LEVEL_TEMPLATES {
+        uuid id PK
+        uuid user_id FK
+        text name
+        jsonb levels
+    }
+    PUSH_SUBSCRIPTIONS {
+        uuid id PK
+        uuid user_id FK
+        text endpoint
+        text p256dh
+        text auth_secret
+    }
+    REFERENCE_LEVELS {
+        uuid id PK
+        uuid user_id FK
+        text symbol
+        text kind
+        text timeframe
+        numeric price_low
+        numeric price_high
+        date expiry
+        timestamptz as_of
+    }
+    OI_SNAPSHOTS {
+        uuid id PK
+        uuid user_id FK
+        text symbol
+        date expiry
+        numeric strike
+        text option_type
+        numeric open_interest
+        numeric oi_change
+    }
+    JOURNAL_ENTRIES {
+        uuid id PK
+        uuid level_id FK
+        uuid user_id FK
+        text note
+        timestamptz created_at
+    }
+    BACKTEST_RUNS {
+        uuid id PK
+        uuid level_id FK
+        uuid user_id FK
+        text timeframe
+        timestamptz from_at
+        timestamptz to_at
+        jsonb result
+    }
     BOARDS {
         uuid id PK
         uuid user_id
@@ -165,7 +248,16 @@ erDiagram
         int cooldown_min
         text telegram_chat_id
         boolean alerts_enabled
+        text distance_mode
+        time quiet_start
+        time quiet_end
+        boolean premarket_digest
+        boolean postmarket_summary
+        int stale_review_days
+        boolean push_enabled
     }
 ```
 
 Ownership lines show the RLS boundary. The settings row can be created on first use. LEVELS.tags represents a Postgres text array. The browser cannot access LEVEL_STATE. ALERT_EVENTS stores the delivery result.
+
+Every added user-owned table uses RLS. Level-linked rows require both the owner ID and parent level ID to match. Reference and OI rows are caches, and screenshot candidates remain in the browser until confirmation.

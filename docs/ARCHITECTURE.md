@@ -1,6 +1,6 @@
 # Chart Whispers architecture
 
-Chart Whispers stores a trader’s levels in Supabase. The same account can edit a level on a laptop, see it on a phone and receive a Telegram alert while both devices are closed. This is the MVP design. [System, tick, state and data diagrams](diagrams.md) accompany the [20-day plan](02-plan.md).
+Chart Whispers stores a trader’s levels in Supabase. The same account can edit a level on a laptop, see it on a phone and receive a Telegram alert while both devices are closed. This is the full-product design. [System, tick, state and data diagrams](diagrams.md) accompany the [phased plan](02-plan.md).
 
 ## Runtime boundaries
 
@@ -22,3 +22,9 @@ On an eligible tick, load enabled users’ active levels, settings and prior sta
 ## Decisions
 
 On 2026-12-13 the owner approved G1–G3, A1–A4, C1–C2 and D1–D3. The worker stores one checkpoint per level and records Telegram delivery status on the alert event. An ambiguous send stays unknown and is never resent. The schema and evaluation rules are maintained in [AGENTS.md sections 4 and 5](../AGENTS.md#4-data-model-supabase--postgres). See the [initial migration](../supabase/migrations/20261213000100_initial_schema.sql) for database enforcement.
+
+## Expanded workflows
+
+The browser calibrates two price-axis points for screenshot import, detects horizontal candidates locally, and saves only confirmed levels. Saved templates and timeframe copies retain their source. Server-side calculations cache completed-candle reference levels and current-expiry OI snapshots with freshness timestamps. Reference levels appear separately until adopted.
+
+The worker delivers Telegram and VAPID Web Push alerts according to global and per-level preferences, quiet hours, and the market calendar. It also schedules digests, summaries and stale-level reminders. Journal entries and backtest runs belong to the level owner. Offline PWA edits queue locally and reconcile on reconnect. Full export and account deletion cover every user-owned table and push subscription.

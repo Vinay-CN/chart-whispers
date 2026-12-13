@@ -61,7 +61,6 @@ As an F&O trader in Indian markets, I mark support and resistance (S/R) levels o
 - No buy/sell signals or advice. Alerts describe price vs. my own levels only.
 - No paid data, hosting or tools.
 - Not a full charting platform (no indicators library or drawing toolbox beyond levels).
-- No AI import of levels from screenshots in v1 (idea for later).
 
 ## 7. Why existing tools don't solve it
 
