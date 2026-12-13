@@ -5,7 +5,7 @@ import { resolve } from 'node:path'
 const nseContractsUrl =
   'https://www.nseindia.com/products-services/equity-derivatives-contract-information'
 const angelMasterUrl =
-  'https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json'
+  'https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json'
 const nseIndicesConstituentsUrl =
   'https://www.niftyindices.com/Index_Constituent_Data/ind_nifty500list.csv'
 
@@ -25,7 +25,13 @@ const requestHeaders = {
 }
 
 async function fetchText(url: string): Promise<string> {
-  const response = await fetch(url, { headers: requestHeaders })
+  let response: Response
+  try {
+    response = await fetch(url, { headers: requestHeaders })
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(`Network request failed for ${url}: ${reason}`, { cause: error })
+  }
 
   if (!response.ok) {
     throw new Error(`Fetch failed (${response.status}) for ${url}`)
@@ -77,7 +83,13 @@ function pickLink(
 }
 
 async function readContractFile(url: string): Promise<Row[]> {
-  const response = await fetch(url, { headers: requestHeaders })
+  let response: Response
+  try {
+    response = await fetch(url, { headers: requestHeaders })
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error)
+    throw new Error(`NSE contract download request failed for ${url}: ${reason}`, { cause: error })
+  }
   if (!response.ok) throw new Error(`NSE contract download failed (${response.status}): ${url}`)
   const bytes = new Uint8Array(await response.arrayBuffer())
   let contents: string
