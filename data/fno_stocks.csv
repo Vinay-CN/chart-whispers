@@ -1,0 +1,3 @@
+# PLACEHOLDER: generated NSE F&O universe is not yet populated.
+# Run npm run symbols:refresh after installing dependencies and when official NSE sources are reachable.
+symbol,name,sector,lot_size,angel_token
