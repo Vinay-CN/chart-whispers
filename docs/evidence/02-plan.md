@@ -4,6 +4,7 @@
 
 | Date | Surface (CLI / IDE / Cloud / GitHub review / exec in CI) | Model | Reasoning effort | Why this model + effort | Task / prompt (short) | Result | Commit / PR / issue link |
 |---|---|---|---|---|---|---|---|
+| 2026-12-13 | Codex desktop (IDE), gh CLI | GPT-6.2 Sol | Owner to confirm | Fast model suited to planning and issue drafting from an established spec | Plan the 20-day MVP and create labeled GitHub issues | Wrote milestones and early risk tests. Created and verified 17 issues. | [MVP backlog](https://github.com/Vinay-CN/chart-whispers/issues) |
 
 ## Screenshots
 
