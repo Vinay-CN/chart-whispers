@@ -12,7 +12,7 @@ As an F&O trader in Indian markets, I mark support and resistance (S/R) levels o
 
 ## 2. Who it's for
 
-- **Primary user:** me, a solo retail trader in NSE F&O stocks who does chart analysis daily and trades through Groww.
+- **Primary user:** me, a solo retail trader in NSE F&O stocks who does chart analysis daily and trades manually through Groww.
 - **Similar users:** retail traders who draw manual S/R levels and track many F&O stocks without a paid terminal.
 
 ## 3. The four pain points
@@ -48,9 +48,9 @@ As an F&O trader in Indian markets, I mark support and resistance (S/R) levels o
 |---|---|---|
 | Levels lost | **0 saved levels lost** | Save single-price levels and zones, reload, sign in on the second device, and check again the next day. Compare the saved symbols, labels, and prices with the originals. |
 | Cross-device sync | **≤ 5 s after refreshing the phone** | Using the same account on both devices, save a change on the laptop. Start timing when you refresh the phone and stop when it displays the updated level. |
-| Alert latency | **Draft target of ≤ 60 s** | During market hours, use a controlled price feed to move a stock into the approach band. Record the price change, the first qualifying worker poll, and delivery to the Telegram chat. The owner still needs to confirm which timestamp starts the timer. |
-| Scan speed | Rank **200 F&O stocks in < 5 s** | Use mock data with at least one active level per symbol. Time from opening the dashboard to seeing all 200 results ranked by distance to the nearest active level. |
-| Watch Board | **16 live mini charts**. Interaction target pending. | With 16 tiles updating on the test laptop, time from changing a filter to seeing the resulting tile set. Confirm the device, browser, and acceptable delay before scoring. |
+| Alert latency | **≤ 60 s from the first qualifying worker poll to Telegram delivery** | During market hours, use a controlled price feed to move a stock into the approach band. Record the price change, the first qualifying worker poll, and delivery to the Telegram chat. Report the wait from the price change to that poll separately. |
+| Scan speed | Rank **230 F&O stocks in < 5 s** | Use mock data with at least one active level per symbol. Time from opening the dashboard to seeing all 230 results ranked by distance to the nearest active level. |
+| Watch Board | **≤ 1 s to apply a filter with 16 live mini charts** | With 16 tiles updating on the test laptop, time from changing a filter to seeing the resulting tile set. Record the laptop model and browser with the result. |
 | Alert noise | **0 repeat alerts** for the same level and alert kind within the configured cooldown | Replay price oscillations around a level during market hours. Compare Telegram delivery timestamps for each level and alert kind. |
 | Level entry time | Save **S1, S2, R1, and R2 in < 30 s** | Start timing on the Levels screen with the symbol selected and all four prices ready. Stop when the fourth level is saved. |
 | Cost | **₹0 per month** | Check recurring costs for app hosting, database and auth, price data, worker hosting, and Telegram delivery. |
@@ -75,17 +75,14 @@ As an F&O trader in Indian markets, I mark support and resistance (S/R) levels o
 
 **The gap:** no free tool treats **my own levels as the data** and builds the scan, the multi-chart board and the alerts on top of them.
 
-## 8. Owner assumptions and test conditions
+## 8. Owner workflow and test conditions
 
-- [ ] Number of stocks I track daily: **~20–50**, from the ~200 F&O list
-- [ ] Main timeframe for levels: **daily** (some intraday 15-min)
-- [ ] Levels per stock: usually **2 supports + 2 resistances**, sometimes zones
-- [ ] Devices: **one laptop + one phone**. Confirm the laptop, phone OS, and browsers for sync testing.
-- [ ] Alerts wanted: **market hours only**, on approach, touch, and break on candle close
-- [ ] Price data: free via Angel One SmartAPI (trading stays on Groww)
-- [ ] Alert timing: confirm whether the 60-second target starts at the price change or the first qualifying worker poll. The worker polls every 60 seconds, so measuring from the price change includes the wait for the next poll.
-- [ ] Watch Board: confirm the test laptop and browser, the interaction to measure, and the maximum acceptable delay with 16 charts.
-- [ ] Confirm the remaining draft targets in section 5 and any changes to their test conditions.
+- I track all **230 F&O stocks** on my list. The dashboard benchmark covers the full list.
+- I mainly use daily levels, with some 15-minute levels. I usually mark two supports and two resistances per stock, sometimes as zones.
+- I use Angel One SmartAPI for prices and place trades manually through Groww.
+- I want Telegram alerts during market hours when price approaches or touches a level, or when a completed candle closes beyond it. The delivery timer starts at the first qualifying worker poll.
+- I use the laptop for the 16-chart filter test and both laptop and phone for the sync test. Record the actual devices and browsers during testing.
+- Section 5 lists the acceptance targets for this workflow.
 
 ## 9. Risks found during Understand
 
