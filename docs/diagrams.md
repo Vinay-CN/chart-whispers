@@ -1,6 +1,6 @@
 # Chart Whispers diagrams
 
-These four views share the runtime boundaries and definitions in the [architecture](ARCHITECTURE.md). The worker sequence follows one successful notification. Durable checkpoint and delivery storage are proposed extensions.
+These four views share the runtime boundaries and definitions in the [architecture](ARCHITECTURE.md). The worker sequence follows one successful notification.
 
 ## 1. System architecture
 
@@ -51,11 +51,11 @@ sequenceDiagram
         loop Each eligible level
             W->>C: Evaluate observations with prior state and settings
             C-->>W: Next state, outcome and notification eligibility
-            W->>DB: Persist state and any event or outcome
+            W->>DB: Commit checkpoint, outcome and any reserved event (unknown)
             opt Eligible notification and connected chat
                 W->>T: Send event, level, LTP, distance and chart link
                 T-->>W: Message accepted
-                W->>DB: Record send result
+                W->>DB: Mark event sent
                 T-->>U: Deliver message
             end
         end
@@ -67,6 +67,9 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     [*] --> idle
+    idle --> touched: first observation in zone or observed crossing
+    idle --> broken: fresh qualifying break
+    approaching --> broken: fresh qualifying break
     idle --> approaching: distance at or below approach_pct
     approaching --> touched: enters zone or crosses single price
     touched --> broken: completed candle closes beyond edge
@@ -83,7 +86,7 @@ stateDiagram-v2
     end note
 ```
 
-This shows the ordinary progression. For support, a break closes below the low edge. For resistance, it closes above the high edge. Decisions A1–A4 cover skipped states, simultaneous conditions and how cooldown interacts with state and outcomes.
+This shows the ordinary progression. For support, a break closes below the low edge. For resistance, it closes above the high edge. [Rules A1–A4](../AGENTS.md#boundary-cases-and-precedence) cover skipped states, simultaneous conditions and how cooldown interacts with state and outcomes.
 
 ## 4. Data model
 
@@ -96,6 +99,7 @@ erDiagram
     AUTH_USERS ||--o| USER_SETTINGS : configures
     LEVELS ||--o{ ALERT_EVENTS : generates
     LEVELS ||--o{ LEVEL_OUTCOMES : records
+    LEVELS ||--|| LEVEL_STATE : checkpoints
     AUTH_USERS {
         uuid id PK
     }
@@ -104,6 +108,8 @@ erDiagram
         uuid user_id FK
         text symbol
         text kind
+        text trend_role
+        int revision
         text label
         numeric price_low
         numeric price_high
@@ -124,6 +130,7 @@ erDiagram
         uuid user_id
         text kind
         numeric price
+        text delivery_status
         timestamptz fired_at
     }
     LEVEL_OUTCOMES {
@@ -132,6 +139,17 @@ erDiagram
         uuid user_id
         text result
         timestamptz recorded_at
+    }
+    LEVEL_STATE {
+        uuid level_id PK,FK
+        int revision
+        text state
+        numeric last_price
+        timestamptz last_price_at
+        text quote_time_source
+        timestamptz last_candle_close_at
+        timestamptz open_touch_at
+        jsonb last_sent
     }
     BOARDS {
         uuid id PK
@@ -150,4 +168,4 @@ erDiagram
     }
 ```
 
-Ownership lines show the RLS boundary. The settings row can be created on first use. LEVELS.tags represents a Postgres text array. The proposed worker checkpoint, delivery records and directional role for trendlines await schema approval.
+Ownership lines show the RLS boundary. The settings row can be created on first use. LEVELS.tags represents a Postgres text array. The browser cannot access LEVEL_STATE. ALERT_EVENTS stores the delivery result.
