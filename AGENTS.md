@@ -60,6 +60,8 @@ levels(
   id uuid pk, user_id uuid fk auth.users,
   symbol text not null,
   kind text check (kind in ('support','resistance','trendline')),
+  trend_role text,            -- support or resistance for trendlines, otherwise null
+  revision int not null default 1,
   label text,                 -- S1, S2, R1, R2, custom
   price_low numeric not null, -- single price: low = high
   price_high numeric not null,
@@ -75,6 +77,7 @@ levels(
 alert_events(
   id uuid pk, level_id uuid fk, user_id uuid,
   kind text check (kind in ('approaching','touched','broken')),
+  delivery_status text not null default 'unknown' check (delivery_status in ('sent','failed','unknown')),
   price numeric, fired_at timestamptz default now()
 )
 
@@ -82,6 +85,15 @@ level_outcomes(
   id uuid pk, level_id uuid fk, user_id uuid,
   result text check (result in ('respected','broken')),
   recorded_at timestamptz default now()
+)
+
+level_state(
+  level_id uuid pk fk levels, revision int not null,
+  state text default 'idle',    -- idle, approaching, touched, broken
+  last_price numeric, last_price_at timestamptz,
+  quote_time_source text,       -- exchange or fetch, null until a quote is accepted
+  last_candle_close_at timestamptz, open_touch_at timestamptz,
+  last_sent jsonb default '{}'  -- event kind to most recent send/reservation timestamp
 )
 
 boards(
@@ -99,7 +111,9 @@ user_settings(
 )
 ```
 
-Enable RLS on every table: a user can only read/write rows where `user_id = auth.uid()`.
+Enable RLS on every table. On user-owned tables, restrict reads and writes to `user_id = auth.uid()`. Event and outcome ownership must match the parent level. On `level_state`, deny browser roles all access. The service-role worker maintains the checkpoint, and a database trigger initializes or resets it after level edits.
+
+Keep one checkpoint per level. Initialize its candle watermark to the revision start (or reactivation time), then advance it to each consumed candle close. Preserve `last_sent` on reset. For each worker decision, lock the level then its checkpoint, verify the revision and active flag, and commit state, outcome and any alert event together before dispatch. A send reservation counts toward cooldown while its result is unknown. Store confirmed Telegram acceptance as `sent`, a definite rejection as `failed`, and an ambiguous or interrupted attempt as `unknown`. Never resend an unknown attempt. Track delivery on `alert_events` itself.
 
 ## 5. Definitions (implement exactly; unit-test every one)
 
@@ -130,6 +144,23 @@ Let `p` = last traded price. A level has `low` and `high` (equal for a single pr
 - Default session: Mon–Fri, 09:15–15:30 Asia/Kolkata. **Make open/close configurable** (NSE has changed F&O timings — verify current timing on NSE before demo).
 - Holidays: read from `/data/nse_holidays.json` (manually maintained).
 - The worker does nothing outside market hours.
+
+### Boundary cases and precedence
+
+| ID | Case | Rule |
+|---|---|---|
+| G1 | Zero or invalid prices, inverted zones and degenerate trendlines | Accept only finite positive price inputs and low ≤ high. Require two distinct anchor times and order the time/price pairs together. Skip samples with invalid LTP or nonpositive projected line values, preserving prior state. Compute with full precision and round only for display. |
+| G2 | A trendline has no support/resistance direction | A trendline must have trend_role support or resistance. Other level kinds leave it null. Use the role for directional filters, breaks and outcomes. Evaluate the line at quote time for distance and at candle close time for breaks. |
+| G3 | Equidistant levels and mixed statuses on one stock | Rank active levels by raw distance then ascending level UUID. Rank tied stocks by symbol. A stock passes a status filter when any active level matches. The nearest-level column always reports the overall nearest active level. |
+| A1 | A poll skips the approach band or satisfies several events | Choose one advance per observation in priority order broken, touched, approaching. Allow direct jumps from idle. On the first sample, zone membership can establish a touch. Later, detect a single-price crossing when the signed offset changes sign or reaches zero. For moving lines compare each price with its contemporaneous line. Treat a jump across an entire multi-price zone with neither sample inside as unobserved contact. |
+| A2 | Approaching from the far side of a level | Keep the §5 alert test direction-independent. Emit approaching only on entry into that state. Dashboard near-support and near-resistance filters retain their directional tests. |
+| A3 | Repeated bars, oscillation, and cooldown expiry | Consume each completed candle once per level revision. After a break, re-arm break notifications only after a completed close returns to or inside the unbroken side of the edge. Consecutive closes beyond it may still match the dashboard filter. On later observations with no higher-priority advance, reset to idle only when distance is strictly greater than twice the approach percent. Otherwise retain state. Suppress the same kind while elapsed time is strictly less than cooldown. Equality permits a new transition to notify. Suppression still advances state. |
+| A4 | Multiple outcomes for a touch, equality at reset, and zero history | Open one outcome episode on touch. Resolve once, first checking a fresh qualifying break, then checking expected-direction retreat at distance ≥ twice the threshold. Equality resolves a respected outcome even though reset needs strict excess. A direct break records one broken outcome. An unresolved touch contributes nothing to hit rate. Display an empty state when the denominator is zero. |
+| C1 | “Today,” yesterday’s daily bar and unfinished candles | Use the Asia/Kolkata session date of candle close. For the today filters require the most recent completed candle to close in today’s session. Compare strictly beyond the edge. Equality is in-zone. A daily close can therefore first qualify at session close. Process only candle closes newer than the level revision, and process the latest available close once when polling resumes. Label the event with the candle’s session date. |
+| C2 | Final close, off-hours gaps and holiday boundaries | Use inclusive configured open and close, exclude weekends and listed holidays, and schedule a final in-session poll at close. If a candle finalizes later, evaluate it on the next eligible tick. Do not infer intraday contact across a session gap. Reset previous-price crossing history on session change and retain cooldown history. |
+| D1 | Missing quotes, stale data and partial broker failures | Prefer the provider’s source timestamp (quote_time_source = exchange). When absent, use worker fetch time (fetch). Store the chosen timestamp and source together in level_state. A supplied stale timestamp cannot fall back to fetch time. Accept only a current-session LTP with age between 0 and 60 seconds inclusive and a timestamp newer than the previous accepted quote. Skip only the affected quote evaluation. Evaluate a valid new completed candle independently. Display unavailable quotes as unavailable. |
+| D2 | Editing or disabling a level during an episode | Start levels.revision at 1. Increment it once per edit that changes bounds, anchors, kind, timeframe or trend_role, and only on those changes. On revision change or reactivation, start in idle with fresh observation history and abandon an unresolved touch. Preserve historical outcomes and per-kind cooldown across revisions and reactivation. Cosmetic edits retain state. |
+| D3 | Configuration edge values | Require a finite approach percent greater than zero and a nonnegative integer cooldown in minutes. Zero cooldown removes time suppression while transition and hysteresis rules still apply. |
 
 ## 6. Price data
 
