@@ -1,0 +1,153 @@
+# Chart Whispers diagrams
+
+These four views share the runtime boundaries and definitions in the [architecture](ARCHITECTURE.md). The worker sequence follows one successful notification. Durable checkpoint and delivery storage are proposed extensions.
+
+## 1. System architecture
+
+```mermaid
+flowchart LR
+    browser["Laptop or phone · Next.js PWA"]
+    server["Next.js server routes · Vercel"]
+    auth["Supabase Auth"]
+    db[("Supabase Postgres · RLS")]
+    worker["Node worker · 60 s poll"]
+    provider["PriceProvider interface"]
+    angel["Angel adapter · SmartAPI"]
+    mock["Seeded MockProvider"]
+    core["Pure level and alert rules"]
+    tg["Telegram Bot API"]
+    chat["Owner chat"]
+    browser -->|sign in| auth
+    browser -->|user JWT and anon key| db
+    browser -->|quotes and candles| server
+    browser -->|rank and filter| core
+    server --> provider
+    worker --> provider
+    provider --> angel
+    provider --> mock
+    worker -->|evaluate tick| core
+    worker <-->|levels, settings, events and outcomes| db
+    worker -->|message and chart link| tg
+    tg --> chat
+```
+
+## 2. One worker tick
+
+```mermaid
+sequenceDiagram
+    participant W as Worker
+    participant DB as Supabase
+    participant P as PriceProvider
+    participant C as Pure core
+    participant T as Telegram
+    participant U as Owner chat
+    W->>C: Check current time, session and holidays
+    alt Market closed
+        C-->>W: End tick
+    else Market open
+        W->>DB: Read enabled users, active levels, settings and prior state
+        W->>P: Fetch batched LTP and candles for required timeframes
+        P-->>W: Prices and candle observations
+        loop Each eligible level
+            W->>C: Evaluate observations with prior state and settings
+            C-->>W: Next state, outcome and notification eligibility
+            W->>DB: Persist state and any event or outcome
+            opt Eligible notification and connected chat
+                W->>T: Send event, level, LTP, distance and chart link
+                T-->>W: Message accepted
+                W->>DB: Record send result
+                T-->>U: Deliver message
+            end
+        end
+    end
+```
+
+## 3. Alert state per level
+
+```mermaid
+stateDiagram-v2
+    [*] --> idle
+    idle --> approaching: distance at or below approach_pct
+    approaching --> touched: enters zone or crosses single price
+    touched --> broken: completed candle closes beyond edge
+    approaching --> idle: distance above reset boundary
+    touched --> idle: distance above reset boundary
+    broken --> idle: distance above reset boundary
+    note right of approaching
+        Reset boundary = 2 times approach_pct.
+        Equality does not reset the state.
+    end note
+    note right of touched
+        Cooldown is per level and event kind.
+        Suppress repeat sends inside cooldown_min.
+    end note
+```
+
+This shows the ordinary progression. For support, a break closes below the low edge. For resistance, it closes above the high edge. Decisions A1–A4 cover skipped states, simultaneous conditions and how cooldown interacts with state and outcomes.
+
+## 4. Data model
+
+```mermaid
+erDiagram
+    AUTH_USERS ||--o{ LEVELS : owns
+    AUTH_USERS ||--o{ ALERT_EVENTS : owns
+    AUTH_USERS ||--o{ LEVEL_OUTCOMES : owns
+    AUTH_USERS ||--o{ BOARDS : saves
+    AUTH_USERS ||--o| USER_SETTINGS : configures
+    LEVELS ||--o{ ALERT_EVENTS : generates
+    LEVELS ||--o{ LEVEL_OUTCOMES : records
+    AUTH_USERS {
+        uuid id PK
+    }
+    LEVELS {
+        uuid id PK
+        uuid user_id FK
+        text symbol
+        text kind
+        text label
+        numeric price_low
+        numeric price_high
+        timestamptz t1
+        numeric p1
+        timestamptz t2
+        numeric p2
+        text timeframe
+        text notes
+        text_array tags
+        boolean active
+        timestamptz created_at
+        timestamptz last_reviewed_at
+    }
+    ALERT_EVENTS {
+        uuid id PK
+        uuid level_id FK
+        uuid user_id
+        text kind
+        numeric price
+        timestamptz fired_at
+    }
+    LEVEL_OUTCOMES {
+        uuid id PK
+        uuid level_id FK
+        uuid user_id
+        text result
+        timestamptz recorded_at
+    }
+    BOARDS {
+        uuid id PK
+        uuid user_id
+        text name
+        jsonb filters
+        jsonb layout
+        timestamptz updated_at
+    }
+    USER_SETTINGS {
+        uuid user_id PK
+        numeric approach_pct
+        int cooldown_min
+        text telegram_chat_id
+        boolean alerts_enabled
+    }
+```
+
+Ownership lines show the RLS boundary. The settings row can be created on first use. LEVELS.tags represents a Postgres text array. The proposed worker checkpoint, delivery records and directional role for trendlines await schema approval.
