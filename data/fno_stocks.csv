@@ -1,0 +1,21 @@
+symbol,name,sector,lot_size,angel_token
+RELIANCE,Reliance Industries Ltd,Energy,250,2885
+ONGC,Oil and Natural Gas Corporation Ltd,Energy,2250,2475
+POWERGRID,Power Grid Corporation of India Ltd,Energy,3600,14977
+NTPC,NTPC Ltd,Energy,1500,11630
+HDFCBANK,HDFC Bank Ltd,Financials,550,1330
+ICICIBANK,ICICI Bank Ltd,Financials,700,4963
+SBIN,State Bank of India,Financials,750,3045
+AXISBANK,Axis Bank Ltd,Financials,625,5900
+TCS,Tata Consultancy Services Ltd,Information Technology,175,11536
+INFY,Infosys Ltd,Information Technology,400,1594
+WIPRO,Wipro Ltd,Information Technology,1500,3787
+HCLTECH,HCL Technologies Ltd,Information Technology,350,7229
+TATAMOTORS,Tata Motors Ltd,Automobiles,550,3456
+MARUTI,Maruti Suzuki India Ltd,Automobiles,50,10999
+M&M,Mahindra and Mahindra Ltd,Automobiles,200,2031
+HEROMOTOCO,Hero MotoCorp Ltd,Automobiles,150,1348
+DRREDDY,Dr Reddys Laboratories Ltd,Pharmaceuticals,125,881
+CIPLA,Cipla Ltd,Pharmaceuticals,650,694
+SUNPHARMA,Sun Pharmaceutical Industries Ltd,Pharmaceuticals,350,3351
+DIVISLAB,Divis Laboratories Ltd,Pharmaceuticals,100,10940
