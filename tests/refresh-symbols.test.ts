@@ -1,11 +1,16 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildStocks, type AngelInstrument } from '../scripts/refresh-symbols'
+import { buildStocks, parseNifty500Csv, type AngelInstrument } from '../scripts/refresh-symbols'
 
 const fixture = (name: string) => readFile(resolve('tests/fixtures/symbols', name), 'utf8')
 
 describe('symbol refresh source parsing', () => {
+  it('reports an HTML block page instead of exposing a low-level CSV parser error', () => {
+    expect(() => parseNifty500Csv('<!DOCTYPE html><html><head><title>Denied</title></head></html>'))
+      .toThrow(/Nifty Indices returned an HTML page[\s\S]*https:\/\/www\.niftyindices\.com[\s\S]*Download[\s\S]*in a browser/)
+  })
+
   it('selects nearest-expiry stock futures and joins cash tokens and sectors', async () => {
     const [angelJson, niftyCsv, overridesCsv] = await Promise.all([
       fixture('angel-scrip-master.json'),

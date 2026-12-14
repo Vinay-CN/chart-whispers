@@ -43,6 +43,25 @@ function parseCsv(contents: string): CsvRow[] {
   }) as CsvRow[]
 }
 
+export function parseNifty500Csv(contents: string): CsvRow[] {
+  if (/^\s*(?:<!doctype\s+html|<html\b)/i.test(contents)) {
+    throw new Error(
+      `Nifty Indices returned an HTML page instead of the constituents CSV (${nifty500Url}). ` +
+      'The site may be blocking command-line downloads. Download the Nifty 500 constituents CSV in a browser, ' +
+      'then run: npm run symbols:refresh -- --from-file <angel-scrip-master.json> <nifty500.csv>',
+    )
+  }
+  const rows = parseCsv(contents)
+  const headers = Object.keys(rows[0] ?? {}).map((header) => header.trim().toLowerCase())
+  if (!headers.includes('symbol') || !headers.includes('industry')) {
+    throw new Error(
+      `Unexpected Nifty 500 CSV format from ${nifty500Url}: expected Symbol and Industry columns. ` +
+      'Check the downloaded file and rerun with --from-file if necessary.',
+    )
+  }
+  return rows
+}
+
 function field(row: CsvRow, expected: string): string | undefined {
   const key = Object.keys(row).find((column) => column.trim().toLowerCase() === expected.toLowerCase())
   const value = key ? row[key]?.trim() : undefined
@@ -125,7 +144,7 @@ export function buildStocks(
   }
 
   const sectorBySymbol = new Map<string, string>()
-  for (const row of parseCsv(nifty500Csv)) {
+  for (const row of parseNifty500Csv(nifty500Csv)) {
     const symbol = field(row, 'Symbol')?.toUpperCase()
     const industry = field(row, 'Industry')
     if (symbol && industry) sectorBySymbol.set(symbol, industry)
