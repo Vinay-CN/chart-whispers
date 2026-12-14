@@ -1,16 +1,29 @@
-import { parse } from 'csv-parse/sync'
-import { writeFile } from 'node:fs/promises'
+import { execFile } from 'node:child_process'
+import { readFile, writeFile } from 'node:fs/promises'
+import { promisify } from 'node:util'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { parse } from 'csv-parse/sync'
 
-const nseContractsUrl =
-  'https://www.nseindia.com/products-services/equity-derivatives-contract-information'
-const angelMasterUrl =
+export const angelMasterUrl =
   'https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json'
-const nseIndicesConstituentsUrl =
+export const nifty500Url =
   'https://www.niftyindices.com/Index_Constituent_Data/ind_nifty500list.csv'
+const browserUserAgent =
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+const runFile = promisify(execFile)
 
-type Row = Record<string, string>
-type Stock = {
+export type AngelInstrument = {
+  token?: string
+  symbol?: string
+  name?: string
+  expiry?: string
+  lotsize?: string
+  instrumenttype?: string
+  exch_seg?: string
+}
+
+export type Stock = {
   symbol: string
   name: string
   sector: string
@@ -18,215 +31,218 @@ type Stock = {
   angel_token: string
 }
 
-const requestHeaders = {
-  'user-agent':
-    'Mozilla/5.0 (compatible; ChartWhispersSymbolRefresh/1.0; +https://github.com/Vinay-CN/chart-whispers)',
-  accept: 'text/html,application/json,text/csv,*/*',
-}
+type CsvRow = Record<string, string>
 
-async function fetchText(url: string): Promise<string> {
-  let response: Response
-  try {
-    response = await fetch(url, { headers: requestHeaders })
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new Error(`Network request failed for ${url}: ${reason}`, { cause: error })
-  }
-
-  if (!response.ok) {
-    throw new Error(`Fetch failed (${response.status}) for ${url}`)
-  }
-
-  return response.text()
-}
-
-function parseCsv(text: string): Row[] {
-  return parse(text.replace(/^\uFEFF/, ''), {
+function parseCsv(contents: string): CsvRow[] {
+  return parse(contents.replace(/^\uFEFF/, ''), {
     bom: true,
     columns: true,
     skip_empty_lines: true,
-    relax_column_count: true,
     trim: true,
-  }) as Row[]
+    relax_column_count: true,
+  }) as CsvRow[]
 }
 
-function findField(row: Row, ...patterns: RegExp[]): string | undefined {
-  for (const [key, value] of Object.entries(row)) {
-    if (patterns.some((pattern) => pattern.test(key)) && value.trim()) {
-      return value.trim()
-    }
+function field(row: CsvRow, expected: string): string | undefined {
+  const key = Object.keys(row).find((column) => column.trim().toLowerCase() === expected.toLowerCase())
+  const value = key ? row[key]?.trim() : undefined
+  return value || undefined
+}
+
+function parseExpiry(value: string | undefined): Date | undefined {
+  if (!value) return undefined
+  const match = /^(\d{1,2})([A-Z]{3})(\d{4})$/i.exec(value.trim())
+  if (!match) return undefined
+  const month = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+    .indexOf(match[2].toUpperCase())
+  if (month < 0) return undefined
+  const date = new Date(Date.UTC(Number(match[3]), month, Number(match[1])))
+  if (date.getUTCDate() !== Number(match[1])) return undefined
+  return date
+}
+
+function isSameOrAfterDay(left: Date, right: Date): boolean {
+  return Date.UTC(left.getUTCFullYear(), left.getUTCMonth(), left.getUTCDate()) >=
+    Date.UTC(right.getUTCFullYear(), right.getUTCMonth(), right.getUTCDate())
+}
+
+function parseOverrides(contents: string): Map<string, string> {
+  const overrides = new Map<string, string>()
+  for (const row of parseCsv(contents)) {
+    const symbol = field(row, 'symbol')?.toUpperCase()
+    const sector = field(row, 'sector')
+    if (!symbol || !sector) continue
+    overrides.set(symbol, sector)
   }
-  return undefined
+  return overrides
 }
 
-function csvLinks(html: string): Array<{ label: string; url: string }> {
-  return [...html.matchAll(/<a\b[^>]*href=["']([^"']+\.(?:csv|csv\.gz)(?:\?[^"']*)?)["'][^>]*>([\s\S]*?)<\/a>/gi)]
-    .map((match) => ({
-      url: new URL(match[1].replaceAll('&amp;', '&'), nseContractsUrl).toString(),
-      label: match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
-    }))
-}
-
-function pickLink(
-  links: Array<{ label: string; url: string }>,
-  patterns: RegExp[],
-): string {
-  const match = links.find(({ label, url }) =>
-    patterns.some((pattern) => pattern.test(`${label} ${url}`)),
-  )
-  if (!match) {
-    throw new Error(
-      `Could not find an official NSE download link matching ${patterns.map(String).join(', ')}. Update the link selector using the current NSE contract-information page.`,
-    )
-  }
-  return match.url
-}
-
-async function readContractFile(url: string): Promise<Row[]> {
-  let response: Response
-  try {
-    response = await fetch(url, { headers: requestHeaders })
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
-    throw new Error(`NSE contract download request failed for ${url}: ${reason}`, { cause: error })
-  }
-  if (!response.ok) throw new Error(`NSE contract download failed (${response.status}): ${url}`)
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  let contents: string
-
-  if (url.toLowerCase().includes('.gz')) {
-    const decompressed = await new Response(
-      new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')),
-    ).text()
-    contents = decompressed
-  } else {
-    contents = new TextDecoder().decode(bytes)
-  }
-
-  return parseCsv(contents)
-}
-
-function toStockRows(
-  underlyings: Row[],
-  lots: Row[],
-  angelInstruments: Array<Record<string, string>>,
-  industries: Row[],
+export function buildStocks(
+  angelInstruments: AngelInstrument[],
+  nifty500Csv: string,
+  overridesCsv: string,
+  asOf = new Date(),
 ): Stock[] {
-  const lotBySymbol = new Map<string, number>()
-  for (const row of lots) {
-    const symbol = findField(row, /^symbol$/i, /underlying/i, /security.*symbol/i)
-    const lot = findField(row, /market.*lot/i, /^lot.*size$/i, /permitted.*lot/i)
-    if (symbol && lot) {
-      const numericLot = Number(lot.replaceAll(',', ''))
-      if (Number.isInteger(numericLot) && numericLot > 0) {
-        lotBySymbol.set(symbol.toUpperCase(), numericLot)
-      }
+  const eligibleFutures = angelInstruments.flatMap((instrument) => {
+    if (instrument.exch_seg?.toUpperCase() !== 'NFO' || instrument.instrumenttype?.toUpperCase() !== 'FUTSTK') {
+      return []
     }
+    const symbol = instrument.name?.trim().toUpperCase()
+    const expiry = parseExpiry(instrument.expiry)
+    const lotSize = Number(instrument.lotsize)
+    if (!symbol || !expiry || !isSameOrAfterDay(expiry, asOf) || !Number.isInteger(lotSize) || lotSize <= 0) {
+      return []
+    }
+    return [{ symbol, expiry, lotSize }]
+  })
+
+  if (!eligibleFutures.length) {
+    throw new Error('Angel One scrip master has no unexpired NFO FUTSTK contracts.')
   }
 
-  const stockMeta = new Map<string, { name: string; sector: string }>()
-  for (const row of industries) {
-    const symbol = findField(row, /^symbol$/i, /company.*symbol/i)
-    const name = findField(row, /^company name$/i, /^name$/i)
-    const sector = findField(row, /industry/i, /sector/i)
-    if (symbol && name && sector) {
-      stockMeta.set(symbol.toUpperCase(), { name, sector })
+  const nearestExpiry = eligibleFutures.reduce(
+    (nearest, contract) => contract.expiry < nearest ? contract.expiry : nearest,
+    eligibleFutures[0].expiry,
+  )
+  const futureBySymbol = new Map<string, number>()
+  for (const contract of eligibleFutures) {
+    if (contract.expiry.getTime() !== nearestExpiry.getTime()) continue
+    const previousLotSize = futureBySymbol.get(contract.symbol)
+    if (previousLotSize !== undefined && previousLotSize !== contract.lotSize) {
+      throw new Error(`Conflicting nearest-expiry lot sizes for ${contract.symbol}.`)
     }
+    futureBySymbol.set(contract.symbol, contract.lotSize)
   }
 
   const tokenBySymbol = new Map<string, string>()
   for (const instrument of angelInstruments) {
-    if (instrument.exch_seg?.toLowerCase() !== 'nse_cm') continue
+    const segment = instrument.exch_seg?.toUpperCase()
+    if (segment !== 'NSE' && segment !== 'NSE_CM') continue
     if (!instrument.symbol?.toUpperCase().endsWith('-EQ')) continue
-    const symbol = instrument.name?.toUpperCase()
-    if (symbol && instrument.token) tokenBySymbol.set(symbol, instrument.token)
+    const symbol = instrument.name?.trim().toUpperCase()
+    const token = instrument.token?.trim()
+    if (symbol && token) tokenBySymbol.set(symbol, token)
   }
 
-  const symbols = new Set<string>()
+  const sectorBySymbol = new Map<string, string>()
+  for (const row of parseCsv(nifty500Csv)) {
+    const symbol = field(row, 'Symbol')?.toUpperCase()
+    const industry = field(row, 'Industry')
+    if (symbol && industry) sectorBySymbol.set(symbol, industry)
+  }
+  const overrides = parseOverrides(overridesCsv)
+
+  const missingSectors: string[] = []
   const stocks: Stock[] = []
-
-  for (const row of underlyings) {
-    const symbol = findField(row, /^symbol$/i, /underlying.*symbol/i, /security.*symbol/i)
-      ?.toUpperCase()
-    if (!symbol) continue
-    if (symbols.has(symbol)) {
-      throw new Error(`Duplicate symbol in official NSE underlyings list: ${symbol}`)
-    }
-    symbols.add(symbol)
-
-    const meta = stockMeta.get(symbol)
-    const lot = lotBySymbol.get(symbol)
+  for (const [symbol, lotSize] of futureBySymbol) {
     const angelToken = tokenBySymbol.get(symbol)
-    if (!meta || !lot || !angelToken) {
-      throw new Error(
-        `Incomplete official-source mapping for ${symbol}: ${[
-          !meta && 'NSE sector/name',
-          !lot && 'NSE lot size',
-          !angelToken && 'Angel One NSE equity token',
-        ].filter(Boolean).join(', ')}`,
-      )
+    const sector = overrides.get(symbol) ?? sectorBySymbol.get(symbol)
+    if (!sector) missingSectors.push(symbol)
+    if (!angelToken) {
+      throw new Error(`No matching Angel One NSE cash -EQ instrument/token found for F&O symbol ${symbol}.`)
     }
-
     stocks.push({
       symbol,
-      name: meta.name,
-      sector: meta.sector,
-      lot_size: lot,
+      name: symbol,
+      sector: sector ?? '',
+      lot_size: lotSize,
       angel_token: angelToken,
     })
   }
 
-  if (stocks.length === 0) {
-    throw new Error('The NSE underlying file produced no stock rows.')
+  if (missingSectors.length) {
+    throw new Error(
+      `Missing sectors for ${missingSectors.length} F&O symbol(s): ${missingSectors.sort().join(', ')}. ` +
+      'Add them to data/sector_overrides.csv (symbol,sector) and rerun.',
+    )
   }
 
+  const symbols = new Set<string>()
+  for (const stock of stocks) {
+    if (symbols.has(stock.symbol)) throw new Error(`Duplicate F&O symbol in output: ${stock.symbol}.`)
+    symbols.add(stock.symbol)
+    if (!stock.sector || !Number.isInteger(stock.lot_size) || stock.lot_size <= 0 || !stock.angel_token) {
+      throw new Error(`Validation failed for ${stock.symbol}: sector, positive lot_size, and angel_token are required.`)
+    }
+  }
   return stocks.sort((left, right) => left.symbol.localeCompare(right.symbol))
 }
 
-async function main() {
-  const html = await fetchText(nseContractsUrl)
-  const links = csvLinks(html)
-  const underlyingsUrl = pickLink(links, [/underlying/i, /stock introduction/i])
-  const lotsUrl = pickLink(links, [/permitted lot/i, /lot size/i])
-  const [underlyings, lots, angelMaster, indices] = await Promise.all([
-    readContractFile(underlyingsUrl),
-    readContractFile(lotsUrl),
-    fetchText(angelMasterUrl).then((text) => JSON.parse(text) as Array<Record<string, string>>),
-    fetchText(nseIndicesConstituentsUrl).then(parseCsv),
-  ])
-  const stocks = toStockRows(underlyings, lots, angelMaster, indices)
-  if (stocks.some((stock) => !stock.sector || !stock.lot_size)) {
-    throw new Error('Symbol validation failed. Output was not written.')
+async function download(url: string): Promise<string> {
+  let lastError = 'Unknown download error'
+  for (let attempt = 0; attempt <= 2; attempt += 1) {
+    try {
+      const { stdout } = await runFile('curl', [
+        '--fail', '--location', '--silent', '--show-error', '--http1.1',
+        '--connect-timeout', '30', '--max-time', '30',
+        '--user-agent', browserUserAgent,
+        url,
+      ], { encoding: 'utf8', maxBuffer: 100 * 1024 * 1024 })
+      return stdout
+    } catch (error) {
+      const stderr = error instanceof Error && 'stderr' in error ? String(error.stderr).trim() : ''
+      lastError = stderr || (error instanceof Error ? error.message : String(error))
+      if (attempt < 2) await new Promise((resolveDelay) => setTimeout(resolveDelay, 500 * (attempt + 1)))
+    }
   }
+  throw new Error(`Failed to download ${url} after 3 attempts: ${lastError}`)
+}
 
+async function loadSourceFiles(args: string[]): Promise<[string, string]> {
+  const fromFileIndex = args.indexOf('--from-file')
+  if (fromFileIndex >= 0) {
+    const files = args.slice(fromFileIndex + 1)
+    if (files.length !== 2 || args.length !== 3) {
+      throw new Error('Usage: npm run symbols:refresh -- --from-file <angel-scrip-master.json> <nifty500.csv>')
+    }
+    try {
+      return await Promise.all(files.map((file) => readFile(resolve(file), 'utf8'))) as [string, string]
+    } catch (error) {
+      throw new Error(`Could not read --from-file inputs: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  return Promise.all([download(angelMasterUrl), download(nifty500Url)])
+}
+
+function csvEscape(value: string | number): string {
+  return `"${String(value).replaceAll('"', '""')}"`
+}
+
+async function main() {
+  const [angelText, nifty500Csv] = await loadSourceFiles(process.argv.slice(2))
+  let angelInstruments: AngelInstrument[]
+  try {
+    angelInstruments = JSON.parse(angelText) as AngelInstrument[]
+    if (!Array.isArray(angelInstruments)) throw new Error('Expected a JSON array.')
+  } catch (error) {
+    throw new Error(`Invalid Angel One scrip master JSON (${angelMasterUrl} or --from-file): ${String(error)}`)
+  }
+  const overridesCsv = await readFile(resolve('data/sector_overrides.csv'), 'utf8').catch((error: unknown) => {
+    throw new Error(`Could not read data/sector_overrides.csv: ${error instanceof Error ? error.message : String(error)}`)
+  })
+  const stocks = buildStocks(angelInstruments, nifty500Csv, overridesCsv)
   const output = [
     'symbol,name,sector,lot_size,angel_token',
-    ...stocks.map((stock) =>
-      [stock.symbol, stock.name, stock.sector, stock.lot_size, stock.angel_token]
-        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
-        .join(','),
-    ),
-  ].join('\n')
-  await writeFile(resolve(process.cwd(), 'data/fno_stocks.csv'), `${output}\n`)
-  const date = new Date().toISOString().slice(0, 10)
-  const sources = [
-    '# Symbol data sources',
-    '',
-    `Fetch date: ${date}`,
-    '',
-    `- NSE F&O underlyings and permitted lot sizes: [NSE Equity Derivatives Contract Information](${nseContractsUrl})`,
-    `- Company names and industry classification: [NSE Indices constituent data](${nseIndicesConstituentsUrl})`,
-    `- NSE equity symbol tokens: [Angel One public scrip master](${angelMasterUrl})`,
-    '',
-    `Rows generated: ${stocks.length}`,
-    '',
-    'The script fails instead of writing when a listed future underlying cannot be reconciled to all required source fields.',
-  ].join('\n')
-  await writeFile(resolve(process.cwd(), 'data/SOURCES.md'), `${sources}\n`)
+    ...stocks.map((stock) => [stock.symbol, stock.name, stock.sector, stock.lot_size, stock.angel_token]
+      .map(csvEscape).join(',')),
+  ].join('\n') + '\n'
+  await writeFile(resolve('data/fno_stocks.csv'), output)
+  const fetchedAt = new Date().toISOString().slice(0, 10)
+  await writeFile(resolve('data/SOURCES.md'), [
+    '# Symbol data sources', '',
+    `Fetch date: ${fetchedAt}`, '',
+    `- F&O contracts, nearest-expiry lot sizes, and NSE cash tokens: [Angel One SmartAPI scrip master](${angelMasterUrl})`,
+    `- Industry classification: [Nifty 500 constituents CSV](${nifty500Url})`,
+    '- Additional sectors: `data/sector_overrides.csv` (maintained locally in the repository).', '',
+    `Rows generated: ${stocks.length}`, '',
+    `The universe uses distinct NFO FUTSTK names at the nearest unexpired expiry (${stocks.length} symbols).`,
+  ].join('\n') + '\n')
   console.log(`Wrote ${stocks.length} symbols. Duplicate symbols: 0.`)
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : 'Symbol refresh failed.')
-  process.exitCode = 1
-})
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : 'Symbol refresh failed.')
+    process.exitCode = 1
+  })
+}
