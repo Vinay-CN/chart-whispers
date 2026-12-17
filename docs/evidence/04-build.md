@@ -6,10 +6,13 @@
 |---|---|---|---|---|---|---|---|
 | 2026-12-17 | Codex desktop (IDE), CLI | GPT-6.3 Astra | Pending owner confirmation | Interacting alert priorities, replay, and session boundaries required sequence tests. | Implement §5 and reference calculations as pure functions, tests first. | Four new suites initially failed on the missing module. All 25 tests passed after implementation, including 21 core tests. V8 measured 100% lines, statements, functions and branches in lib/core. Typecheck and lint passed. | [Tests](https://github.com/Vinay-CN/chart-whispers/commit/ccc98cc) · [Implementation](https://github.com/Vinay-CN/chart-whispers/commit/f4600eb) · [#3](https://github.com/Vinay-CN/chart-whispers/issues/3) · [#12](https://github.com/Vinay-CN/chart-whispers/issues/12) |
 | 2026-12-17 | Codex desktop (IDE), CLI | GPT-6.2 Sol | Pending owner confirmation | Provider contracts, broker rate limits, and mocked session handling | Implement mock and Angel One market data providers after the core merge | All 32 Vitest tests passed. Fixtures cover the complete catalog in mock mode plus broker batching, token resolution, timestamp provenance, session expiry, candle finality and OI. Typecheck, lint and mock worker startup passed. Live broker access remains unverified. | [#6](https://github.com/Vinay-CN/chart-whispers/issues/6) · [#49](https://github.com/Vinay-CN/chart-whispers/issues/49) |
+| 2026-12-17 | Codex Cloud | GPT-6.2 Sol | Medium | Implement the defined workspace flows and verify them in the browser. | Supabase magic links, anonymous demo, Levels, Dashboard and installable PWA | 35 Vitest tests and 6 production Playwright tests passed. The browser verified the saved level's exact dashboard distance, template and CSV round trips, revision behavior, and an offline reload of the demo. Production build and lint passed. Live Supabase email delivery was not exercised. | [#4](https://github.com/Vinay-CN/chart-whispers/issues/4) · [#7](https://github.com/Vinay-CN/chart-whispers/issues/7) · [#8](https://github.com/Vinay-CN/chart-whispers/issues/8) · [#15](https://github.com/Vinay-CN/chart-whispers/issues/15) |
 
 ## Screenshots
 
 ![Vitest V8 report for lib/core](screenshots/04-core-coverage.png)
+
+![Demo dashboard after adding the ABB support level](screenshots/04-demo-dashboard.png)
 
 ## Notes
 
