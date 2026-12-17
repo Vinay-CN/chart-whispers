@@ -70,11 +70,12 @@ export function rankStocks<T extends { symbol: string; distance: number }>(stock
 
 // One symbol per scan. A match never changes which level is nearest.
 export function scan(levels: readonly Level[], quote: Quote | null, candles: readonly Candle[], now: number,
-  threshold: number, atr?: number | null, calendar?: Calendar) {
+  threshold: number, atr?: number | null | ((timeframe: Timeframe) => number | null), calendar?: Calendar) {
   if (!positive(threshold)) throw new RangeError('Invalid approach threshold')
   const q = acceptQuote(quote, now, undefined, calendar)
   const filters = { near_support: false, near_resistance: false, in_zone: false, broke_out_today: false, broke_down_today: false }
   let nearest: { id: string; percent: number; distance: number | null } | null = null
+  let approaching = false
   for (const level of levels) {
     if (!level.active) continue
     const direction = brokeToday(level, candles, now, calendar)
@@ -84,12 +85,15 @@ export function scan(levels: readonly Level[], quote: Quote | null, candles: rea
     const b = boundsAt(level, q.at)
     if (!b) continue
     const percent = distance(q.price, b)!
+    const scale = typeof atr === 'function' ? atr(level.timeframe) : atr
+    const gap = distance(q.price, b, scale)
+    approaching ||= gap !== null && gap <= threshold
     if (!nearest || percent < nearest.percent || (percent === nearest.percent && level.id < nearest.id)) {
-      nearest = { id: level.id, percent, distance: distance(q.price, b, atr) }
+      nearest = { id: level.id, percent, distance: gap }
     }
     filters.in_zone ||= inZone(q.price, b)
-    filters.near_support ||= nearSupport(q.price, b, threshold, atr)
-    filters.near_resistance ||= nearResistance(q.price, b, threshold, atr)
+    filters.near_support ||= nearSupport(q.price, b, threshold, scale)
+    filters.near_resistance ||= nearResistance(q.price, b, threshold, scale)
   }
-  return { nearest, filters }
+  return { nearest, filters, approaching }
 }

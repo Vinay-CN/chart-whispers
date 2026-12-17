@@ -4,6 +4,13 @@ import { bar, level, line, min, now, quote, resistance, time } from './fixtures'
 
 const zone = { ...level, low: 98, high: 102 }
 describe('G1–G3 geometry and shared scans', () => {
+  it('uses each level timeframe ATR and matches approaching from either side', () => {
+    const hourly = { ...level, id: 'hour', timeframe: '1h' as const, low: 103, high: 103 }
+    const result = scan([level, hourly], quote(101), [], now, 0.5, tf => tf === '1h' ? 5 : 0.5)
+    expect(result.nearest?.distance).toBe(2)
+    expect(result.approaching).toBe(true)
+    expect(result.filters.near_support).toBe(false)
+  })
   it('uses the nearest edge, divides by LTP, and treats both edges as inside', () => {
     expect(distance(80, zone)).toBe(22.5)
     expect(distance(120, zone)).toBe(15)

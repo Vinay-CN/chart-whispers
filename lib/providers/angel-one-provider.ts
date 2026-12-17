@@ -34,7 +34,8 @@ const indexNames: Record<string, string> = {
 
 export class AngelOneProvider implements PriceProvider {
   private constructor(private readonly api: SmartApi, private readonly instruments: Map<string, string>,
-    private readonly options: Scrip[], private readonly env: Runtime, private readonly calendar?: Calendar) {}
+    private readonly options: Scrip[], private readonly expiries: Map<string, string[]>,
+    private readonly env: Runtime, private readonly calendar?: Calendar) {}
 
   static async start(credentials: Credentials, stocks: readonly Stock[] = readSymbolUniverse(),
     env = runtime, calendar?: Calendar) {
@@ -51,9 +52,20 @@ export class AngelOneProvider implements PriceProvider {
     const cash = new Map<string, string>()
     const indices = new Map<string, string>()
     const options: Scrip[] = []
+    const expiries = new Map<string, string[]>()
     for (const row of master as Scrip[]) {
       if (typeof row?.token !== 'string' || !/^\d+$/.test(row.token)) continue
       const exchange = row.exch_seg?.toUpperCase()
+      if (exchange === 'NFO' && ['FUTSTK', 'FUTIDX'].includes(row.instrumenttype ?? '') && row.name) {
+        const match = /^(\d{2})([A-Z]{3})(\d{4})$/.exec(row.expiry ?? '')
+        if (match) {
+          const month = months.indexOf(match[2])
+          if (month >= 0) {
+            const iso = match[3] + '-' + String(month + 1).padStart(2, '0') + '-' + match[1]
+            expiries.set(row.name, [...(expiries.get(row.name) ?? []), iso])
+          }
+        }
+      }
       if (exchange === 'NFO' && ['OPTSTK', 'OPTIDX'].includes(row.instrumenttype ?? '')) options.push(row)
       if (exchange !== 'NSE' && exchange !== 'NSE_CM') continue
       const symbol = row.symbol?.toUpperCase()
@@ -71,7 +83,13 @@ export class AngelOneProvider implements PriceProvider {
       if (token) mappings.set(stock.symbol, token)
     }
     if (!mappings.size) throw new Error('No NSE instruments matched the symbol catalog')
-    return new AngelOneProvider(new SmartApi(credentials, env), mappings, options, env, calendar)
+    for (const dates of expiries.values()) dates.sort()
+    return new AngelOneProvider(new SmartApi(credentials, env), mappings, options, expiries, env, calendar)
+  }
+
+  getExpiry(symbol: string) {
+    const today = requestTime(this.env.now()).slice(0, 10)
+    return this.expiries.get(symbol)?.find(expiry => expiry >= today)
   }
 
   private fetchBatch(exchange: 'NSE' | 'NFO', tokens: string[]) {

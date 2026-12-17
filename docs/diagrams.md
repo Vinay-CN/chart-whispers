@@ -40,3 +40,18 @@ flowchart LR
     Mock --> Core[Core rules]
     Angel --> Core
 ```
+
+## Web workspace
+
+```mermaid
+flowchart LR
+    Demo[Demo routes] --> Browser[Browser storage]
+    Demo --> Mock[Mock market snapshot]
+    Account[Signed-in routes] --> Auth[Supabase magic link]
+    Account --> RLS[Supabase levels and templates with RLS]
+    Account --> Market[Authenticated market route]
+    Market --> Provider[Server PriceProvider]
+    Mock --> Dashboard[Core-driven dashboard]
+    Provider --> Dashboard
+    Worker[Service worker] --> Demo
+```
