@@ -200,7 +200,7 @@ async function main() {
     '- F&O universe and monthly lot sizes: `data/raw/niftyFnO.csv`.',
     '- Stock industries: `data/raw/ind_nifty500list.csv` (Nifty 500, `Industry` column).',
     '- Non-Nifty 500 stock industries: `data/sector_overrides.csv` (`source=codex-assigned`).',
-    '- Angel One token lookup: pending; `angel_token` is intentionally blank.', '',
+    '- The catalog leaves `angel_token` blank for runtime lookup.', '',
     `Counts: ${stocks.length} stocks, ${indices.length} indices, ${rows.length} total symbols.`,
     `Codex-assigned sectors: ${assigned.length ? assigned.map((row) => `${row.symbol} → ${row.sector}`).join('; ') : 'none'}.`,
     `Next-month lot size marked unavailable by source: ${unavailableNextLots.length ? unavailableNextLots.join(', ') : 'none'}.`,

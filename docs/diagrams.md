@@ -24,3 +24,19 @@ flowchart TD
 ```
 
 A fresh close on or inside the unbroken side re-arms breaks. Distance resets alone cannot re-arm them.
+
+## Price provider selection
+
+```mermaid
+flowchart LR
+    Worker[Server or worker] --> Factory[Price provider factory]
+    Factory --> Mock[Mock provider]
+    Factory --> Angel[Angel One provider]
+    Catalog[Local F&O catalog] --> Mock
+    Catalog --> Angel
+    Master[Public scrip master] --> Angel
+    Angel --> Cache[In-process instrument cache]
+    Angel --> SmartAPI[SmartAPI session, quotes and candles]
+    Mock --> Core[Core rules]
+    Angel --> Core
+```

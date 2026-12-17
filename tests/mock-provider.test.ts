@@ -1,18 +1,51 @@
-import { describe, expect, it } from 'vitest'
-import { MockProvider, type Stock } from '../lib/providers/mock-provider'
+import { expect, it } from 'vitest'
+import { MockProvider, readSymbolUniverse } from '../lib/providers/mock-provider'
+import { oiLevels } from '../lib/core'
+import { time } from './core/fixtures'
 
-const universe: Stock[] = [
-  { symbol: 'AAA', name: 'A', sector: 'Energy', lot_size: 1, angel_token: '1' },
-  { symbol: 'BBB', name: 'B', sector: 'Financials', lot_size: 1, angel_token: '2' },
-]
+const at = time('2026-12-17', '10:00')
+const universe = readSymbolUniverse()
 
-describe('MockProvider', () => {
-  it('generates deterministic LTP values for every requested universe symbol', async () => {
-    const provider = new MockProvider(universe, 42)
-
-    await expect(provider.getLtp(['AAA', 'BBB'])).resolves.toEqual(await provider.getLtp(['AAA', 'BBB']))
-    await expect(provider.getLtp(['AAA', 'BBB'])).resolves.toHaveProperty('AAA')
-    await expect(provider.getLtp(['AAA', 'BBB'])).resolves.toHaveProperty('BBB')
-    await expect(provider.getLtp(['UNKNOWN'])).resolves.toEqual({})
+it('quotes every catalog stock and index independently of request order and repeats with the same seed and clock', async () => {
+  const symbols = universe.map(row => row.symbol)
+  const a = new MockProvider(universe, 42, () => at)
+  const b = new MockProvider(universe, 42, () => at)
+  const quotes = await a.getLtp(symbols)
+  expect(Object.keys(quotes)).toHaveLength(universe.length)
+  expect(universe.filter(row => row.instrument_type === 'index')).toHaveLength(6)
+  for (const symbol of symbols) expect(quotes[symbol]).toEqual({
+    price: expect.any(Number), timestamp: at, quote_time_source: 'fetch',
   })
+  expect(await b.getLtp([...symbols].reverse())).toEqual(quotes)
+  expect(await a.getLtp(['UNKNOWN'])).toEqual({})
+  const next = new MockProvider(universe, 42, () => at + 60_000)
+  expect((await next.getLtp(['NIFTY'])).NIFTY?.price).not.toBe(quotes.NIFTY?.price)
+})
+
+it('makes deterministic completed OHLCV for every timeframe and aligns candles with LTP', async () => {
+  const start = new Date(time('2026-12-07', '09:15'))
+  const end = new Date(at)
+  const mock = new MockProvider(universe, 42, () => at)
+  for (const tf of ['5m', '15m', '1h', '1D', '1W'] as const) {
+    const bars = await mock.getCandles('NIFTY', tf, start, end)
+    expect(bars.length).toBeGreaterThan(0)
+    expect(bars).toEqual(await mock.getCandles('NIFTY', tf, start, end))
+    for (const bar of bars) {
+      expect(bar.complete && bar.openAt < bar.closeAt && bar.closeAt <= at).toBe(true)
+      expect(bar.low).toBeLessThanOrEqual(Math.min(bar.open, bar.close))
+      expect(bar.high).toBeGreaterThanOrEqual(Math.max(bar.open, bar.close))
+    }
+    if (tf === '5m') expect(bars.at(-1)?.close).toBe((await mock.getLtp(['NIFTY'])).NIFTY?.price)
+    if (tf === '1W') expect(bars.at(-1)?.closeAt).toBe(time('2026-12-11', '15:30'))
+  }
+})
+
+it('provides a deterministic option chain usable by the core OI calculation', async () => {
+  const mock = new MockProvider(universe, 42, () => at)
+  const expiry = '2026-12-29'
+  const chain = await mock.getOptionChain('NIFTY', expiry)
+  expect(chain).toEqual(await mock.getOptionChain('NIFTY', expiry))
+  if (chain.status !== 'ok') throw new Error('Missing mock chain')
+  const levels = oiLevels(chain, expiry, at)!
+  expect(levels.call).toBeGreaterThan(levels.put!)
 })
