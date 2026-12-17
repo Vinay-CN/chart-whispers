@@ -15,14 +15,14 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@supabase/ssr": "latest",
     "@supabase/supabase-js": "^2.120.0",
     "lightweight-charts": "^5.4.0",
     "next": "latest",
     "react": "latest",
     "react-dom": "latest",
     "react-grid-layout": "^2.4.0",
-    "web-push": "latest",
-    "@supabase/ssr": "latest"
+    "web-push": "latest"
   },
   "devDependencies": {
     "@playwright/test": "latest",
@@ -30,14 +30,15 @@
     "@types/node": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
+    "@types/react-grid-layout": "latest",
+    "@types/web-push": "latest",
+    "@vitest/coverage-v8": "5.1.2",
+    "csv-parse": "latest",
+    "eslint": "latest",
+    "eslint-config-next": "latest",
     "tailwindcss": "latest",
     "tsx": "latest",
     "typescript": "latest",
-    "vitest": "latest",
-    "eslint": "latest",
-    "eslint-config-next": "latest",
-    "@types/react-grid-layout": "latest",
-    "@types/web-push": "latest",
-    "csv-parse": "latest"
+    "vitest": "latest"
   }
 }

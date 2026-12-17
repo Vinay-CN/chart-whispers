@@ -4,7 +4,12 @@
 
 | Date | Surface (CLI / IDE / Cloud / GitHub review / exec in CI) | Model | Reasoning effort | Why this model + effort | Task / prompt (short) | Result | Commit / PR / issue link |
 |---|---|---|---|---|---|---|---|
+| 2026-12-17 | Codex desktop (IDE), CLI | GPT-6.3 Astra | Pending owner confirmation | Interacting alert priorities, replay, and session boundaries required sequence tests. | Implement §5 and reference calculations as pure functions, tests first. | Four new suites initially failed on the missing module. All 25 tests passed after implementation, including 21 core tests. V8 measured 100% lines, statements, functions and branches in lib/core. Typecheck and lint passed. | [Tests](https://github.com/Vinay-CN/chart-whispers/commit/ccc98cc) · [Implementation](https://github.com/Vinay-CN/chart-whispers/commit/f4600eb) · [#3](https://github.com/Vinay-CN/chart-whispers/issues/3) · [#12](https://github.com/Vinay-CN/chart-whispers/issues/12) |
 
 ## Screenshots
 
+![Vitest V8 report for lib/core](screenshots/04-core-coverage.png)
+
 ## Notes
+
+The branch started at `f7ccf14` after scaffold PRs #47 and #50 merged. Reproduce with `npm test` and `npm test -- --coverage`. V8 counted 178 lines, 227 statements, 42 functions and 260 branches. The re-export file has no executable statements.
