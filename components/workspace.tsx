@@ -2,12 +2,17 @@
 
 import { createBrowserClient } from '@supabase/ssr'
 import Link from 'next/link'
+import dynamic from 'next/dynamic'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { signOut } from '../app/login/actions'
 import { fromRow, toRow, type LevelRow, type WorkspaceData } from '../lib/db/levels'
 import { demoRevision, normalizeLevel, type Instrument, type SavedLevel, type Template } from '../lib/workspace/model'
 import { Dashboard } from './dashboard'
 import { Levels } from './levels'
+import type { Board, Frame } from '../lib/workspace/board'
+
+const WatchBoard = dynamic(() => import('./board/watch-board').then(module => module.WatchBoard), { loading: () => <h1>Watch Board</h1> })
+const FullChart = dynamic(() => import('./board/full-chart').then(module => module.FullChart))
 
 const storageKey = 'chart-whispers:demo:v1'
 const storageEvent = 'chart-whispers:workspace'
@@ -36,9 +41,10 @@ function readDemo(cache: string | null, fallback: WorkspaceData): WorkspaceData 
   }
 }
 
-export function Workspace({ demo, screen, initial, config, userId, catalog, add }: {
-  demo: boolean; screen: 'levels' | 'dashboard'; initial: WorkspaceData; userId?: string
+export function Workspace({ demo, screen, initial, config, userId, catalog, add, boards, instrument, frame }: {
+  demo: boolean; screen: 'levels' | 'dashboard' | 'board' | 'chart'; initial: WorkspaceData; userId?: string
   config: { url: string; key: string } | null; catalog: Instrument[]; add?: boolean
+  boards: Board[]; instrument?: Instrument; frame: Frame
 }) {
   const cache = useSyncExternalStore(subscribe, read, server)
   const ready = useSyncExternalStore(noop, hydrated, hydrating)
@@ -121,6 +127,7 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add 
       <nav aria-label="Workspace">
         <Nav href={prefix + '/dashboard'} aria-current={screen === 'dashboard' ? 'page' : undefined}>Dashboard</Nav>
         <Nav href={prefix + '/levels'} aria-current={screen === 'levels' ? 'page' : undefined}>Levels</Nav>
+        <Nav href={prefix + '/board'} aria-current={screen === 'board' ? 'page' : undefined}>Watch Board</Nav>
       </nav>
       <div className="actions"><ThemeToggle />
         {demo ? <Link className="quiet" href="/login">Sign in</Link> : <form action={signOut}><button>Sign out</button></form>}</div>
@@ -128,9 +135,13 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add 
     <main className="shell">
       {demo && <p className="demo-note">Demo · Simulated prices from a market-session snapshot · Changes stay in this browser</p>}
       {message && <p className="flash" role="status">{message}</p>}
-      {screen === 'levels' ? ready ? <Levels {...{ catalog, persist, remove, saveTemplate, run, busy }}
-        levels={data.levels} templates={data.templates} add={!!add} /> : <h1>Levels</h1> :
-        <Dashboard levels={data.levels} {...{ catalog, demo, setMode }} mode={data.distanceMode} threshold={data.approachPct} />}
+      {screen === 'levels' && (ready ? <Levels {...{ catalog, persist, remove, saveTemplate, run, busy }}
+        levels={data.levels} templates={data.templates} add={!!add} /> : <h1>Levels</h1>)}
+      {screen === 'board' && (ready ? <WatchBoard {...{ catalog, demo, userId, database }}
+        levels={data.levels} initialBoards={boards} initialMode={data.distanceMode} threshold={data.approachPct} /> : <h1>Watch Board</h1>)}
+      {screen === 'chart' && instrument && <FullChart {...{ instrument, demo, frame }} levels={data.levels} />}
+      {screen === 'dashboard' && <Dashboard levels={data.levels} {...{ catalog, demo, setMode }}
+        mode={data.distanceMode} threshold={data.approachPct} />}
     </main>
   </>
 }
