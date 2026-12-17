@@ -192,6 +192,7 @@ async function main() {
   const stocks = rows.filter((row) => row.instrument_type === 'stock')
   const indices = rows.filter((row) => row.instrument_type === 'index')
   const assigned = rows.filter((row) => overrideRowsForSymbol(overridesContents, row.symbol))
+  const unavailableNextLots = rows.filter((row) => row.lot_size_next === '').map((row) => row.symbol)
   const asOn = '17 Dec 2026'
   const sources = [
     '# Symbol data sources', '',
@@ -202,6 +203,7 @@ async function main() {
     '- Angel One token lookup: pending; `angel_token` is intentionally blank.', '',
     `Counts: ${stocks.length} stocks, ${indices.length} indices, ${rows.length} total symbols.`,
     `Codex-assigned sectors: ${assigned.length ? assigned.map((row) => `${row.symbol} → ${row.sector}`).join('; ') : 'none'}.`,
+    `Next-month lot size marked unavailable by source: ${unavailableNextLots.length ? unavailableNextLots.join(', ') : 'none'}.`,
   ].join('\n') + '\n'
   await writeFile(resolve('data/SOURCES.md'), sources)
   console.log(`Wrote ${rows.length} symbols: ${stocks.length} stocks, ${indices.length} indices.`)
