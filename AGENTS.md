@@ -167,7 +167,7 @@ backtest_runs(
 
 Enable RLS on every table. On user-owned tables, including the added tables, restrict reads and writes to `user_id = auth.uid()`. Enforce matching parent ownership on level-linked rows. Event and outcome ownership must match the parent level. On `level_state`, deny browser roles all access. The service-role worker maintains the checkpoint, and a database trigger initializes or resets it after level edits.
 
-The committed `data/fno_stocks.csv` symbol catalog has the columns `symbol`, `name`, `instrument_type` (`index` or `stock`), `sector`, `lot_size` (as of the source month), `lot_size_next` (following month), and `angel_token` (blank until Angel One token lookup is implemented). A source `-` for the next-month lot is stored as blank; current-month lots must be positive integers, and populated next-month lots must also be positive integers. This static catalog is not a user-owned Supabase table. Indices use sector `Index`; stock sectors come from the Nifty 500 Industry field or a traceable `codex-assigned` row in `data/sector_overrides.csv`.
+The committed `data/fno_stocks.csv` symbol catalog has the columns `symbol`, `name`, `instrument_type` (`index` or `stock`), `sector`, `lot_size` (as of the source month), `lot_size_next` (following month), and `angel_token` (blank because Angel One resolves instruments at startup). A source `-` for the next-month lot is stored as blank; current-month lots must be positive integers, and populated next-month lots must also be positive integers. This static catalog is not a user-owned Supabase table. Indices use sector `Index`; stock sectors come from the Nifty 500 Industry field or a traceable `codex-assigned` row in `data/sector_overrides.csv`.
 
 Keep one checkpoint per level. Initialize its candle watermark to the revision start (or reactivation time), then advance it to each consumed candle close. Preserve `last_sent` on reset. For each worker decision, lock the level then its checkpoint, verify the revision and active flag, and commit state, outcome and any alert event together before dispatch. A send reservation counts toward cooldown while its result is unknown. Store confirmed Telegram acceptance as `sent`, a definite rejection as `failed`, and an ambiguous or interrupted attempt as `unknown`. Never resend an unknown attempt. Track delivery on `alert_events` itself.
 
@@ -222,14 +222,16 @@ Let `p` = last traded price. A level has `low` and `high` (equal for a single pr
 
 ```ts
 interface PriceProvider {
-  getLtp(symbols: string[]): Promise<Record<string, number>>;
-  getCandles(symbol: string, timeframe: string, from: Date, to: Date): Promise<Candle[]>;
+  getLtp(symbols: readonly string[]): Promise<Partial<Record<string, PriceQuote>>>;
+  getCandles(symbol: string, timeframe: Timeframe, from: Date, to: Date): Promise<Candle[]>;
+  getOptionChain(symbol: string, expiry: string): Promise<OptionChain>;
 }
 ```
 
 - `MockProvider` — deterministic random walk around seed prices (seeded RNG so tests are repeatable). Default in dev and tests.
 - `AngelOneProvider` — Angel One SmartAPI. Log in with client code + PIN + TOTP from env. Map symbols → tokens via the scrip master. Batch LTP requests in chunks (check SmartAPI docs for the per-request limit and rate limits; respect them). Re-login daily when the session expires.
 - Select with env `PRICE_PROVIDER=mock|angel`.
+- Each quote contains price, an epoch-millisecond timestamp, and `quote_time_source` (`exchange` or `fetch`). Missing quotes are omitted. The core validates freshness.
 - UI throttles price updates to every 3 s. Worker polls every 60 s.
 - Support 5m, 15m, 1h, 1D and 1W candles. Fetch option-chain OI for the current expiry when the provider supports it. Show data freshness and unavailable values explicitly.
 

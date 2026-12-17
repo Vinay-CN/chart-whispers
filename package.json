@@ -9,7 +9,7 @@
     "test": "vitest run --passWithNoTests",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "worker": "tsx worker/index.ts",
+    "worker": "node --env-file-if-exists=.env.local --import tsx worker/index.ts",
     "typecheck": "tsc --noEmit",
     "symbols:refresh": "tsx scripts/refresh-symbols.ts",
     "lint": "eslint ."

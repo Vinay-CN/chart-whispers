@@ -15,3 +15,17 @@
 Use [Classic pivot levels](https://www.tradingview.com/support/solutions/43000521824-pivot-points-standard/) through R4/S4 and return the [CPR](https://zerodha.com/varsity/chapter/the-central-pivot-range/) boundaries in price order. [ATR](https://www.tradingview.com/support/solutions/43000501823-average-true-range-atr/) uses a 14-bar Wilder average by default, starting with high minus low when there is no prior close. For one current-expiry chain, equal maximum open interest selects the lower strike on each side. Missing sides and empty hit rates return null.
 
 See the [decision flow](diagrams.md). Run `npm test -- --coverage` for the core report and its 95% thresholds.
+
+## Price providers
+
+`createPriceProvider()` runs on the server or in the worker. Set `PRICE_PROVIDER=mock` for the default demo or `PRICE_PROVIDER=angel` with the four `ANGEL_*` credentials. The worker loads `.env.local` when present. Reuse one instance per client code in a single worker so requests share the session and rate limits.
+
+The mock uses a seeded intraday random walk per symbol and IST session. Quotes and completed candle closes share that series. Weekly candles aggregate completed daily bars. The option chain is synthetic.
+
+The Angel adapter builds an in-memory symbol-to-instrument cache from the public scrip master on startup. It matches stocks to NSE cash `-EQ` instruments and indices to NSE index records. Unmapped instruments and unfetched quotes are omitted. A fresh TOTP starts a session on the first request, on a new IST date, or after a session error. Each expired read is retried once.
+
+FULL quotes use batches of at most 50 instruments at one request per second. Timestamp precedence is exchange trade time, exchange feed time, then local response time when both exchange fields are absent. `toCoreQuote` preserves provenance for D1. Historical requests use the documented date-window limits and convert broker opening timestamps into session-aware closes. Weekly bars aggregate daily history.
+
+The adapter assembles OI from FULL quotes for listed NFO contracts. If any contract is missing OI, it returns unavailable to avoid ranking an incomplete chain. A chain may take multiple requests, with `capturedAt` marking the start of collection. If no contracts are listed for the symbol and expiry, it reports `not_supported`.
+
+[SmartAPI market data and historical limits](https://smartapi.angelone.in/docs/MarketData) · [Bulk quote limit](https://smartapi.angelone.in/docs/Instruments) · [Session error codes](https://smartapi.angelone.in/docs/Exceptions)
