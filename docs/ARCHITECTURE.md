@@ -1,0 +1,17 @@
+# Chart Whispers core
+
+[AGENTS.md §5](../AGENTS.md#5-definitions-implement-exactly-unit-test-every-one) defines the rules. The [core API](../lib/core/index.ts) takes timestamps in epoch milliseconds and prices in the same units throughout. Callers supply the current time, one symbol's data, and any session overrides. The core performs no network, filesystem, database, or notification operations.
+
+## Data flow
+
+- `scan` returns the nearest active level and the union of matching filters for one stock. Pass the selected timeframe's ATR to get ATR units, omit it for percentages, or pass null when ATR is unavailable. Use the raw percent for nearest-level ties. `rankStocks` sorts a copy of the supplied results.
+- `initialState` starts a checkpoint at creation time. Apply `revise` at the edit timestamp. On each eligible poll, `evaluate` returns the next state, an optional notification reservation, and an optional outcome. The worker must commit them together before dispatch. The event time identifies the observation, while the reservation time starts cooldown.
+- Preserve `breakArmed` independently of the visible phase across polls and restarts. Preserve the revision or reactivation start (`since`) separately from the advancing candle watermark. The current SQL checkpoint has no dedicated columns for these two values. Worker integration must restore them before evaluating a resumed tick.
+- A candle must carry its actual close instant, timeframe and provider finality flag. Supply one bar per close, including the latest available completed close when resuming. Reference highs and lows use available completed daily bars for the prior trading day, Monday-based week and calendar month. Supply complete period histories to avoid partial ranges.
+- The default [holiday list](../data/nse_holidays.json) covers 2026 from NSE F&O circulars [71777](https://nsearchives.nseindia.com/content/circulars/FAOP71777.pdf) and [72262](https://nsearchives.nseindia.com/content/circulars/FAOP72262.pdf). Maintain it annually. An explicit calendar holiday array replaces the default list.
+
+## Calculation conventions
+
+Use [Classic pivot levels](https://www.tradingview.com/support/solutions/43000521824-pivot-points-standard/) through R4/S4 and return the [CPR](https://zerodha.com/varsity/chapter/the-central-pivot-range/) boundaries in price order. [ATR](https://www.tradingview.com/support/solutions/43000501823-average-true-range-atr/) uses a 14-bar Wilder average by default, starting with high minus low when there is no prior close. For one current-expiry chain, equal maximum open interest selects the lower strike on each side. Missing sides and empty hit rates return null.
+
+See the [decision flow](diagrams.md). Run `npm test -- --coverage` for the core report and its 95% thresholds.

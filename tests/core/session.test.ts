@@ -10,6 +10,9 @@ it('C1/C2 uses IST calendar dates, inclusive hours, weekends, holidays and a clo
   const calendar = { open: '10:00', close: '11:00', holidays: ['2026-12-18'] }
   expect(marketOpen(open, calendar)).toBe(false)
   expect(marketOpen(now, calendar)).toBe(true)
+  expect(marketOpen(time('2026-12-25'))).toBe(false)
+  expect(marketOpen(time('2026-01-15'), { open: '09:00' })).toBe(false)
+  expect(marketOpen(time('2026-12-25'), { holidays: [] })).toBe(true)
   for (const day of ['2026-12-18', '2026-12-19', '2026-12-20']) expect(marketOpen(time(day), calendar)).toBe(false)
   expect(nextPoll(close - 1000)).toBe(close)
   expect(nextPoll(close)).toBeNull()

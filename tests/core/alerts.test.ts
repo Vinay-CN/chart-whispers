@@ -36,6 +36,7 @@ describe('A1–A4 observations and episodes', () => {
     expect(tick(moving.state, 101, 2, line).event?.kind).toBe('touched')
     const invalid = { ...line, p2: 0 }
     expect(tick(start, 101, 0, invalid).state).toEqual(start)
+    expect(tick(start, null, 0, invalid, { candles: [bar(90)] }).state).toEqual(start)
   })
   it('resolves once at exact retreat equality but resets only beyond it', () => {
     const s = { ...level, low: 98, high: 98 }
@@ -113,6 +114,7 @@ describe('session and checkpoint boundaries', () => {
   it('discards crossing history at a session gap, keeps reservations and respects holidays', () => {
     const before = tick(start, 100.5).state
     const tomorrow = time('2026-12-18')
+    expect(evaluate(level, before, { now: tomorrow }, settings).state.lastQuote).toBeNull()
     const after = evaluate(level, before, { now: tomorrow, quote: quote(94, tomorrow) }, settings)
     expect(after.event).toBeNull()
     expect(after.state.lastSent).toEqual(before.lastSent)
@@ -146,6 +148,7 @@ describe('session and checkpoint boundaries', () => {
     expect(on.level.revision).toBe(1)
     expect(on.state.openTouchAt).toBeNull()
     expect(tick(on.state, 100, 2).event).toBeNull()
+    expect(tick(on.state, 100, 1, level, { quote: quote(100, now) }).state).toEqual(on.state)
     expect(() => tick(touch, 100, 1, { ...level, revision: 2 })).toThrow(/revision/i)
   })
   it('D3 rejects invalid settings', () => {

@@ -19,6 +19,8 @@ describe('G1–G3 geometry and shared scans', () => {
     expect(inZone(NaN, zone)).toBe(false)
   })
   it('orders anchors and projects both ways, including a nonpositive projection', () => {
+    const ordered = { ...line, t1: now, p1: 100, t2: now + 10 * min, p2: 110 }
+    expect(boundsAt(ordered, now + min)).toEqual(boundsAt(line, now + min))
     expect(boundsAt(line, now + 5 * min)).toEqual({ low: 105, high: 105, role: 'support' })
     expect(boundsAt(line, now - min)?.low).toBe(99)
     expect(boundsAt(line, now + 20 * min)?.low).toBe(120)
@@ -40,6 +42,9 @@ describe('G1–G3 geometry and shared scans', () => {
     expect(nearSupport(100, s, 0.99)).toBe(false)
     expect(nearSupport(100, s, 0.5, 2)).toBe(true)
     expect(nearResistance(100, r, 1, null)).toBe(false)
+    expect(() => scan([level], quote(99), [], now, Infinity)).toThrow()
+    expect(scan([line], { ...quote(100.5), exchangeAt: now - min }, [], now, 1).filters.near_support).toBe(false)
+    expect(scan([line], quote(100.5), [], now, 1).filters.near_support).toBe(true)
   })
   it('ranks raw distances, but matches any active level independently of nearest', () => {
     const other = { ...resistance, id: 'a', low: 102, high: 102 }
@@ -69,6 +74,11 @@ describe('G1–G3 geometry and shared scans', () => {
     expect(brokeToday(level, [bar(99, time('2026-12-16'))], now)).toBeNull()
     expect(brokeToday({ ...line, trend_role: 'resistance' }, [bar(101)], later)).toBe('out')
     expect(brokeToday({ ...level, timeframe: '1D' }, [bar(90, now, { timeframe: '1D' })], now)).toBeNull()
+    const weekly = { ...level, timeframe: '1W' as const }
+    const thursday = time(undefined, '15:30')
+    const weekBar = bar(90, thursday, { timeframe: '1W' })
+    expect(brokeToday(weekly, [weekBar], thursday)).toBeNull()
+    expect(brokeToday(weekly, [weekBar], thursday, { holidays: ['2026-12-18'] })).toBe('down')
     expect(scan([resistance], null, [bar(110)], now, 1).filters.broke_out_today).toBe(true)
     expect(scan([{ ...level, high: 90 }], quote(100), [], now, 1).nearest).toBeNull()
   })
