@@ -1,0 +1,100 @@
+import { expect, test } from '@playwright/test'
+
+test('demo level survives navigation and is ranked at the correct distance', async ({ page, request }) => {
+  const response = await request.post('/api/market', { data: { demo: true, series: ['ABB:1D'] } })
+  expect(response.ok()).toBe(true)
+  const { quotes } = await response.json()
+  const price: number = quotes.ABB.price
+  const level = Math.round(price * 0.99 * 100) / 100
+  const expectedDistance = ((price - level) / price * 100).toFixed(2) + '%'
+
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Open demo' }).click()
+  await page.getByRole('link', { name: 'Add level' }).click()
+  await page.getByLabel('Symbol', { exact: true }).fill('ABB')
+  await page.getByLabel('Label', { exact: true }).fill('Demo support')
+  await page.getByLabel('Price', { exact: true }).fill(String(level))
+  await page.getByRole('button', { name: 'Save level' }).click()
+  await expect(page.getByRole('heading', { name: 'ABB · Demo support' })).toBeVisible()
+  await page.getByRole('link', { name: 'Dashboard', exact: true }).click()
+  const row = page.getByTestId('symbol-ABB')
+  await expect(row.getByTestId('distance')).toHaveText(expectedDistance)
+  if (process.env.PLAYWRIGHT_EVIDENCE === '1') await page.screenshot({ path: 'test-results/demo-dashboard.png', fullPage: true })
+  await expect(row).toContainText('Demo support')
+  await expect(row).toContainText('Capital Goods')
+  await page.getByLabel('Distance unit').selectOption('atr')
+  await expect(row.getByTestId('distance')).toHaveText(/^[0-9.]+ ATR$/)
+  await page.getByLabel('Distance unit').selectOption('percent')
+  await page.reload()
+  await expect(row.getByTestId('distance')).toHaveText(expectedDistance)
+  await page.getByRole('button', { name: /toggle light or dark/i }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', /dark|light/)
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(row).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+})
+
+test('demo edit increments only material revisions and copies and reviews levels', async ({ page }) => {
+  await page.goto('/demo/levels')
+  const card = page.locator('article').filter({ hasText: 'RELIANCE' })
+  await card.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Notes').fill('Reviewed near the open')
+  await page.getByRole('button', { name: 'Save level' }).click()
+  await expect(card).toContainText('Reviewed near the open')
+  async function revision() {
+    return page.evaluate(() => JSON.parse(localStorage.getItem('chart-whispers:demo:v1') ?? '{}')
+      .levels.find((level: { symbol: string }) => level.symbol === 'RELIANCE').revision)
+  }
+  expect(await revision()).toBe(1)
+  await card.getByRole('button', { name: 'Edit', exact: true }).click()
+  await page.getByLabel('Price', { exact: true }).fill('1234')
+  await page.getByRole('button', { name: 'Save level' }).click()
+  await expect(card).toContainText('₹1234')
+  expect(await revision()).toBe(2)
+  await card.getByRole('button', { name: 'Mark reviewed' }).click()
+  await expect(card.locator('small')).toContainText('Reviewed')
+  await card.getByRole('button', { name: 'Copy', exact: true }).click()
+  await page.getByLabel(/Copy .* to timeframe/).selectOption('1W')
+  await page.getByRole('button', { name: 'Copy level' }).click()
+  await expect(card).toHaveCount(2)
+  await expect(card.filter({ hasText: '1W' })).toHaveCount(1)
+})
+
+test('the private market endpoint requires sign-in', async ({ request }) => {
+  const response = await request.post('/api/market', { data: { demo: false, series: ['ABB:1D'] } })
+  expect(response.status()).toBe(401)
+})
+
+test('demo saves and applies a template, then imports an exported CSV', async ({ page }) => {
+  await page.goto('/demo/levels')
+  await page.getByRole('button', { name: 'Templates', exact: true }).click()
+  await page.getByLabel('Source symbol').selectOption('RELIANCE')
+  await page.getByLabel('Template name').fill('Support notes')
+  await page.getByRole('button', { name: 'Save template' }).click()
+  await page.getByRole('combobox', { name: 'Template', exact: true }).selectOption({ label: 'Support notes' })
+  await page.getByLabel('Symbol', { exact: true }).fill('BANKNIFTY')
+  await page.getByRole('button', { name: 'Apply template' }).click()
+  await expect(page.getByRole('heading', { name: 'BANKNIFTY · S1' })).toHaveCount(1)
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export CSV' }).click()
+  const path = await (await download).path()
+  await page.getByLabel('Import CSV', { exact: true }).setInputFiles({
+    name: 'levels.csv', mimeType: 'text/csv', buffer: await import('node:fs/promises').then(fs => fs.readFile(path)),
+  })
+  await expect(page.getByRole('heading', { name: 'BANKNIFTY · S1' })).toHaveCount(2)
+})
+
+test('the installed shell can reopen a visited demo dashboard offline', async ({ page, context, request }) => {
+  test.skip(process.env.PLAYWRIGHT_PRODUCTION !== '1', 'Service worker is registered by production builds')
+  const manifest = await request.get('/manifest.webmanifest')
+  expect(await manifest.json()).toMatchObject({ display: 'standalone', start_url: '/demo/dashboard' })
+  await page.goto('/demo/dashboard')
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => undefined))
+  await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+  await page.reload()
+  await expect(page.getByTestId('symbol-RELIANCE').getByTestId('distance')).not.toHaveText('—')
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'Dashboard' })).toBeVisible()
+  await expect(page.getByTestId('symbol-RELIANCE').getByTestId('distance')).not.toHaveText('—')
+})

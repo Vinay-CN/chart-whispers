@@ -20,6 +20,7 @@ export type OptionChain =
   | { status: 'not_supported' | 'unavailable'; reason: string }
 
 export interface PriceProvider {
+  getExpiry?(symbol: string): string | undefined
   getLtp(symbols: readonly string[]): Promise<Partial<Record<string, PriceQuote>>>
   getCandles(symbol: string, timeframe: Timeframe, from: Date, to: Date): Promise<Candle[]>
   getOptionChain(symbol: string, expiry: string): Promise<OptionChain>

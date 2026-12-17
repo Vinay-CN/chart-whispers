@@ -29,3 +29,16 @@ FULL quotes use batches of at most 50 instruments at one request per second. Tim
 The adapter assembles OI from FULL quotes for listed NFO contracts. If any contract is missing OI, it returns unavailable to avoid ranking an incomplete chain. A chain may take multiple requests, with `capturedAt` marking the start of collection. If no contracts are listed for the symbol and expiry, it reports `not_supported`.
 
 [SmartAPI market data and historical limits](https://smartapi.angelone.in/docs/MarketData) · [Bulk quote limit](https://smartapi.angelone.in/docs/Instruments) · [Session error codes](https://smartapi.angelone.in/docs/Exceptions)
+
+## Web workspace
+
+- Open `/demo/dashboard` for an anonymous workspace with seeded levels and a fixed MockProvider market snapshot. Demo levels, templates, distance mode and the last demo snapshot stay in the browser.
+- Signed-in routes validate the Supabase user on the server. CRUD runs through the browser’s authenticated Supabase client under the existing RLS policies. The database handles signed-in level revisions. Demo revision changes use the same material fields through the core helper. Authenticated market requests fetch from the server provider.
+- The dashboard requests only symbol/timeframe pairs with active levels. It uses the core for quote freshness, nearest-level ranking, distance, ATR and filters. Live candle history fills incrementally under the broker rate limit. The expiry badge uses the next listed future when available, while lot sizes come from the dated catalog.
+- The production service worker caches public demo pages and application assets. Signed-in pages and responses stay out of the service worker cache. Live account edits require connectivity.
+
+### Supabase setup
+
+Apply the repository migrations, enable email authentication, and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_APP_URL`. Allow the app’s `/auth/callback` URL under Supabase Auth redirect URLs. The default PKCE magic link works in the browser where it was requested. For links opened on a different device, configure the email template to pass `{{ .TokenHash }}` as `token_hash` to the app’s `/auth/callback` route.
+
+The demo works without these environment variables. To test the production PWA locally, run `npm run build` and then `PLAYWRIGHT_PRODUCTION=1 npm run test:e2e`.

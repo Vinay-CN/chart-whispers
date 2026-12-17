@@ -1,0 +1,66 @@
+import { serverSupabase } from '../../../lib/db/server'
+import { day } from '../../../lib/core'
+import { demoProvider, instruments, liveProvider } from '../../../lib/workspace/server'
+import { demoTime, type MarketSnapshot } from '../../../lib/workspace/market'
+import { timeframes } from '../../../lib/workspace/model'
+import type { Candle, PriceProvider } from '../../../lib/providers/types'
+
+export const runtime = 'nodejs'
+
+const catalog = new Set(instruments.map(row => row.symbol))
+type Frame = typeof timeframes[number]
+const historyDays: Record<Frame, number> = { '5m': 8, '15m': 8, '1h': 12, '1D': 36, '1W': 140 }
+const history = new Map<string, { expires: number; bars: Candle[] }>()
+let queuedHistory: Promise<void> | undefined
+
+async function refreshHistory(provider: PriceProvider, symbol: string, frame: Frame, now: number) {
+  const bars = await provider.getCandles(symbol, frame, new Date(now - historyDays[frame] * day), new Date(now))
+  history.set(symbol + ':' + frame, { expires: now + 60_000, bars })
+}
+
+export async function POST(request: Request) {
+  const data = await request.json().catch(() => null)
+  if (!data || typeof data.demo !== 'boolean' || !Array.isArray(data.series) || data.series.length > catalog.size * timeframes.length) {
+    return Response.json({ error: 'Invalid market request' }, { status: 400 })
+  }
+  if (!data.demo) {
+    const supabase = await serverSupabase()
+    if (!(await supabase?.auth.getUser())?.data.user) return Response.json({ error: 'Sign in required' }, { status: 401 })
+  }
+  const series = [...new Set<unknown>(data.series)].flatMap(key => {
+    if (typeof key !== 'string') return []
+    const [symbol, frame, extra] = key.split(':')
+    return extra === undefined && catalog.has(symbol) && timeframes.includes(frame as Frame)
+      ? [{ key, symbol, frame: frame as Frame }] : []
+  })
+  const symbols = [...new Set(series.map(row => row.symbol))]
+  const now = data.demo ? demoTime : Date.now()
+  const snapshot: MarketSnapshot = { now, quotes: {}, candles: {}, expiry: {}, degraded: false }
+  try {
+    const provider = data.demo ? demoProvider : await liveProvider()
+    const prices = provider.getLtp(symbols).then(quotes => { snapshot.quotes = quotes }, () => { snapshot.degraded = true })
+    for (const symbol of symbols) snapshot.expiry[symbol] = data.demo ? '2026-12-29' :
+      'getExpiry' in provider ? provider.getExpiry?.(symbol) : undefined
+    if (data.demo) {
+      await Promise.all(series.map(async ({ key, symbol, frame }) => {
+        snapshot.candles[key] = await provider.getCandles(symbol, frame, new Date(now - historyDays[frame] * day), new Date(now))
+      }))
+    } else {
+      const due = series.filter(row => (history.get(row.key)?.expires ?? 0) <= now)
+        .sort((a, b) => (history.get(a.key)?.expires ?? 0) - (history.get(b.key)?.expires ?? 0))
+      const first = due[0]
+      if (first && !queuedHistory) queuedHistory = refreshHistory(provider, first.symbol, first.frame, now)
+        .catch(() => {
+          snapshot.degraded = true
+          history.set(first.key, { expires: now + 30_000, bars: history.get(first.key)?.bars ?? [] })
+        }).finally(() => { queuedHistory = undefined })
+      await queuedHistory
+      for (const row of series) snapshot.candles[row.key] = history.get(row.key)?.bars ?? []
+    }
+    await prices
+    if (!data.demo) snapshot.now = Date.now()
+  } catch {
+    snapshot.degraded = true
+  }
+  return Response.json(snapshot, { headers: { 'Cache-Control': 'private, no-store' } })
+}
