@@ -1,220 +1,227 @@
-import { parse } from 'csv-parse/sync'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { parse } from 'csv-parse/sync'
 
-const nseContractsUrl =
-  'https://www.nseindia.com/products-services/equity-derivatives-contract-information'
-const angelMasterUrl =
-  'https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json'
-const nseIndicesConstituentsUrl =
-  'https://www.niftyindices.com/Index_Constituent_Data/ind_nifty500list.csv'
+const sourceAsOf = new Date(Date.UTC(2026, 11, 17))
+const indexSymbols = new Set(['BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'NIFTY', 'NIFTYFPI', 'NIFTYNXT50'])
+const outputColumns = [
+  'symbol', 'name', 'instrument_type', 'sector', 'lot_size', 'lot_size_next', 'angel_token',
+] as const
 
-type Row = Record<string, string>
-type Stock = {
+export type SymbolRow = {
   symbol: string
   name: string
+  instrument_type: 'index' | 'stock'
   sector: string
   lot_size: number
+  lot_size_next: number | ''
   angel_token: string
 }
 
-const requestHeaders = {
-  'user-agent':
-    'Mozilla/5.0 (compatible; ChartWhispersSymbolRefresh/1.0; +https://github.com/Vinay-CN/chart-whispers)',
-  accept: 'text/html,application/json,text/csv,*/*',
-}
+type CsvRecord = Record<string, string>
 
-async function fetchText(url: string): Promise<string> {
-  const response = await fetch(url, { headers: requestHeaders })
-
-  if (!response.ok) {
-    throw new Error(`Fetch failed (${response.status}) for ${url}`)
-  }
-
-  return response.text()
-}
-
-function parseCsv(text: string): Row[] {
-  return parse(text.replace(/^\uFEFF/, ''), {
+function parseCsv(contents: string): CsvRecord[] {
+  return parse(contents, {
     bom: true,
-    columns: true,
+    columns: (headers: string[]) => headers.map((header) => header.trim()),
     skip_empty_lines: true,
-    relax_column_count: true,
     trim: true,
-  }) as Row[]
+    relax_column_count: false,
+  }) as CsvRecord[]
 }
 
-function findField(row: Row, ...patterns: RegExp[]): string | undefined {
-  for (const [key, value] of Object.entries(row)) {
-    if (patterns.some((pattern) => pattern.test(key)) && value.trim()) {
-      return value.trim()
+function getField(row: CsvRecord, headerPattern: RegExp): string | undefined {
+  for (const [header, value] of Object.entries(row)) {
+    if (headerPattern.test(header.trim())) {
+      const cleanValue = value.trim()
+      if (cleanValue) return cleanValue
     }
   }
   return undefined
 }
 
-function csvLinks(html: string): Array<{ label: string; url: string }> {
-  return [...html.matchAll(/<a\b[^>]*href=["']([^"']+\.(?:csv|csv\.gz)(?:\?[^"']*)?)["'][^>]*>([\s\S]*?)<\/a>/gi)]
-    .map((match) => ({
-      url: new URL(match[1].replaceAll('&amp;', '&'), nseContractsUrl).toString(),
-      label: match[2].replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(),
-    }))
+function monthIndex(value: string): number | undefined {
+  const normalized = value.trim().toLowerCase().slice(0, 3)
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+  const index = months.indexOf(normalized)
+  return index < 0 ? undefined : index
 }
 
-function pickLink(
-  links: Array<{ label: string; url: string }>,
-  patterns: RegExp[],
-): string {
-  const match = links.find(({ label, url }) =>
-    patterns.some((pattern) => pattern.test(`${label} ${url}`)),
-  )
-  if (!match) {
-    throw new Error(
-      `Could not find an official NSE download link matching ${patterns.map(String).join(', ')}. Update the link selector using the current NSE contract-information page.`,
-    )
+function monthColumns(asOf: Date): { current: string; next: string } {
+  const currentMonth = asOf.getUTCMonth()
+  const currentYear = asOf.getUTCFullYear()
+  const next = new Date(Date.UTC(currentYear, currentMonth + 1, 1))
+  const monthName = (date: Date) => date.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' })
+  return {
+    current: `${monthName(asOf)} ${currentYear}`,
+    next: `${monthName(next)} ${next.getUTCFullYear()}`,
   }
-  return match.url
 }
 
-async function readContractFile(url: string): Promise<Row[]> {
-  const response = await fetch(url, { headers: requestHeaders })
-  if (!response.ok) throw new Error(`NSE contract download failed (${response.status}): ${url}`)
-  const bytes = new Uint8Array(await response.arrayBuffer())
-  let contents: string
-
-  if (url.toLowerCase().includes('.gz')) {
-    const decompressed = await new Response(
-      new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip')),
-    ).text()
-    contents = decompressed
-  } else {
-    contents = new TextDecoder().decode(bytes)
-  }
-
-  return parseCsv(contents)
+function findLotColumn(headers: string[], monthYear: string): string | undefined {
+  return headers.find((header) => {
+    const match = /^lot\s*size\s*\(\s*([a-z]+)\s+(\d{4})\s*\)$/i.exec(header.trim())
+    if (!match) return false
+    return monthIndex(match[1]) === monthIndex(monthYear.split(' ')[0]) &&
+      Number(match[2]) === Number(monthYear.split(' ')[1])
+  })
 }
 
-function toStockRows(
-  underlyings: Row[],
-  lots: Row[],
-  angelInstruments: Array<Record<string, string>>,
-  industries: Row[],
-): Stock[] {
-  const lotBySymbol = new Map<string, number>()
-  for (const row of lots) {
-    const symbol = findField(row, /^symbol$/i, /underlying/i, /security.*symbol/i)
-    const lot = findField(row, /market.*lot/i, /^lot.*size$/i, /permitted.*lot/i)
-    if (symbol && lot) {
-      const numericLot = Number(lot.replaceAll(',', ''))
-      if (Number.isInteger(numericLot) && numericLot > 0) {
-        lotBySymbol.set(symbol.toUpperCase(), numericLot)
-      }
-    }
+function readPositiveInteger(value: string | undefined, symbol: string, column: string): number {
+  const number = Number(value?.replaceAll(',', '').trim())
+  if (!Number.isInteger(number) || number <= 0) {
+    throw new Error(`${symbol} has invalid ${column} lot size: ${value ?? '(blank)'}.`)
+  }
+  return number
+}
+
+function readOptionalPositiveInteger(value: string | undefined, symbol: string, column: string): number | '' {
+  const normalized = value?.replaceAll(',', '').trim()
+  if (!normalized || normalized === '-') return ''
+  return readPositiveInteger(normalized, symbol, column)
+}
+
+export function buildSymbolRows(
+  fnoContents: string,
+  niftyContents: string,
+  overridesContents: string,
+  asOf = sourceAsOf,
+): SymbolRow[] {
+  const fnoRows = parseCsv(fnoContents)
+  const niftyRows = parseCsv(niftyContents)
+  const overrideRows = parseCsv(overridesContents)
+  if (!fnoRows.length) throw new Error('data/raw/niftyFnO.csv has no data rows.')
+  if (!niftyRows.length) throw new Error('data/raw/ind_nifty500list.csv has no data rows.')
+
+  const fnoHeaders = Object.keys(fnoRows[0])
+  const companyHeader = fnoHeaders.find((header) => /^(all companies|company name)$/i.test(header.trim()))
+  const symbolHeader = fnoHeaders.find((header) => /^symbol$/i.test(header.trim()))
+  if (!companyHeader || !symbolHeader) {
+    throw new Error('F&O CSV must contain company name (or All Companies) and Symbol columns.')
+  }
+  const { current, next } = monthColumns(asOf)
+  const currentColumn = findLotColumn(fnoHeaders, current)
+  const nextColumn = findLotColumn(fnoHeaders, next)
+  if (!currentColumn || !nextColumn) {
+    throw new Error(`F&O CSV must contain lot-size columns for ${current} and ${next}.`)
   }
 
-  const stockMeta = new Map<string, { name: string; sector: string }>()
-  for (const row of industries) {
-    const symbol = findField(row, /^symbol$/i, /company.*symbol/i)
-    const name = findField(row, /^company name$/i, /^name$/i)
-    const sector = findField(row, /industry/i, /sector/i)
-    if (symbol && name && sector) {
-      stockMeta.set(symbol.toUpperCase(), { name, sector })
+  const niftyIndustryBySymbol = new Map<string, string>()
+  const allowedIndustries = new Set<string>()
+  for (const row of niftyRows) {
+    const symbol = getField(row, /^symbol$/i)?.toUpperCase()
+    const industry = getField(row, /^industry$/i)
+    if (!symbol || !industry) continue
+    const previousIndustry = niftyIndustryBySymbol.get(symbol)
+    if (previousIndustry && previousIndustry !== industry) {
+      throw new Error(`Nifty 500 file has conflicting industries for ${symbol}.`)
     }
+    niftyIndustryBySymbol.set(symbol, industry)
+    allowedIndustries.add(industry)
+  }
+  if (!niftyIndustryBySymbol.size) {
+    throw new Error('Nifty 500 CSV must contain Symbol and Industry columns with data.')
   }
 
-  const tokenBySymbol = new Map<string, string>()
-  for (const instrument of angelInstruments) {
-    if (instrument.exch_seg?.toLowerCase() !== 'nse_cm') continue
-    if (!instrument.symbol?.toUpperCase().endsWith('-EQ')) continue
-    const symbol = instrument.name?.toUpperCase()
-    if (symbol && instrument.token) tokenBySymbol.set(symbol, instrument.token)
+  const overrideBySymbol = new Map<string, string>()
+  for (const row of overrideRows) {
+    const symbol = getField(row, /^symbol$/i)?.toUpperCase()
+    const sector = getField(row, /^sector$/i)
+    const source = getField(row, /^source$/i)
+    if (!symbol || !sector) continue
+    if (source !== 'codex-assigned') {
+      throw new Error(`Sector override for ${symbol} must use source=codex-assigned.`)
+    }
+    if (!allowedIndustries.has(sector)) {
+      throw new Error(`Sector override for ${symbol} uses unknown Industry "${sector}".`)
+    }
+    overrideBySymbol.set(symbol, sector)
   }
 
-  const symbols = new Set<string>()
-  const stocks: Stock[] = []
+  const seen = new Set<string>()
+  const rows: SymbolRow[] = []
+  for (const row of fnoRows) {
+    const symbol = getField(row, /^symbol$/i)?.toUpperCase()
+    const name = getField(row, /^(all companies|company name)$/i)
+    if (!symbol || !name) throw new Error('Every F&O row must include a company name and Symbol.')
+    if (seen.has(symbol)) throw new Error(`Duplicate symbol in F&O source: ${symbol}.`)
+    seen.add(symbol)
 
-  for (const row of underlyings) {
-    const symbol = findField(row, /^symbol$/i, /underlying.*symbol/i, /security.*symbol/i)
-      ?.toUpperCase()
-    if (!symbol) continue
-    if (symbols.has(symbol)) {
-      throw new Error(`Duplicate symbol in official NSE underlyings list: ${symbol}`)
-    }
-    symbols.add(symbol)
-
-    const meta = stockMeta.get(symbol)
-    const lot = lotBySymbol.get(symbol)
-    const angelToken = tokenBySymbol.get(symbol)
-    if (!meta || !lot || !angelToken) {
-      throw new Error(
-        `Incomplete official-source mapping for ${symbol}: ${[
-          !meta && 'NSE sector/name',
-          !lot && 'NSE lot size',
-          !angelToken && 'Angel One NSE equity token',
-        ].filter(Boolean).join(', ')}`,
-      )
-    }
-
-    stocks.push({
+    const isIndex = indexSymbols.has(symbol)
+    const sector = isIndex ? 'Index' : (niftyIndustryBySymbol.get(symbol) ?? overrideBySymbol.get(symbol) ?? '')
+    if (!sector) throw new Error(`Missing sector for ${symbol}; add it to data/sector_overrides.csv.`)
+    rows.push({
       symbol,
-      name: meta.name,
-      sector: meta.sector,
-      lot_size: lot,
-      angel_token: angelToken,
+      name,
+      instrument_type: isIndex ? 'index' : 'stock',
+      sector,
+      lot_size: readPositiveInteger(row[currentColumn], symbol, current),
+      lot_size_next: readOptionalPositiveInteger(row[nextColumn], symbol, next),
+      angel_token: '',
     })
   }
 
-  if (stocks.length === 0) {
-    throw new Error('The NSE underlying file produced no stock rows.')
+  const missingOverrides = [...overrideBySymbol.keys()].filter((symbol) => !seen.has(symbol))
+  if (missingOverrides.length) {
+    throw new Error(`Sector overrides have symbols absent from the F&O source: ${missingOverrides.sort().join(', ')}.`)
   }
+  if (rows.some((row) => !row.sector || !['index', 'stock'].includes(row.instrument_type))) {
+    throw new Error('Symbol validation failed: every row must have an instrument type and sector.')
+  }
+  return rows
+}
 
-  return stocks.sort((left, right) => left.symbol.localeCompare(right.symbol))
+function escapeCsv(value: string | number): string {
+  return `"${String(value).replaceAll('"', '""')}"`
 }
 
 async function main() {
-  const html = await fetchText(nseContractsUrl)
-  const links = csvLinks(html)
-  const underlyingsUrl = pickLink(links, [/underlying/i, /stock introduction/i])
-  const lotsUrl = pickLink(links, [/permitted lot/i, /lot size/i])
-  const [underlyings, lots, angelMaster, indices] = await Promise.all([
-    readContractFile(underlyingsUrl),
-    readContractFile(lotsUrl),
-    fetchText(angelMasterUrl).then((text) => JSON.parse(text) as Array<Record<string, string>>),
-    fetchText(nseIndicesConstituentsUrl).then(parseCsv),
+  const [fnoContents, niftyContents, overridesContents] = await Promise.all([
+    readFile(resolve('data/raw/niftyFnO.csv'), 'utf8'),
+    readFile(resolve('data/raw/ind_nifty500list.csv'), 'utf8'),
+    readFile(resolve('data/sector_overrides.csv'), 'utf8'),
   ])
-  const stocks = toStockRows(underlyings, lots, angelMaster, indices)
-  if (stocks.some((stock) => !stock.sector || !stock.lot_size)) {
-    throw new Error('Symbol validation failed. Output was not written.')
-  }
-
+  const rows = buildSymbolRows(fnoContents, niftyContents, overridesContents)
   const output = [
-    'symbol,name,sector,lot_size,angel_token',
-    ...stocks.map((stock) =>
-      [stock.symbol, stock.name, stock.sector, stock.lot_size, stock.angel_token]
-        .map((value) => `"${String(value).replaceAll('"', '""')}"`)
-        .join(','),
-    ),
-  ].join('\n')
-  await writeFile(resolve(process.cwd(), 'data/fno_stocks.csv'), `${output}\n`)
-  const date = new Date().toISOString().slice(0, 10)
+    outputColumns.join(','),
+    ...rows.map((row) => outputColumns.map((column) => escapeCsv(row[column])).join(',')),
+  ].join('\n') + '\n'
+  await writeFile(resolve('data/fno_stocks.csv'), output)
+
+  const stocks = rows.filter((row) => row.instrument_type === 'stock')
+  const indices = rows.filter((row) => row.instrument_type === 'index')
+  const assigned = rows.filter((row) => overrideRowsForSymbol(overridesContents, row.symbol))
+  const unavailableNextLots = rows.filter((row) => row.lot_size_next === '').map((row) => row.symbol)
+  const asOn = '17 Dec 2026'
   const sources = [
-    '# Symbol data sources',
-    '',
-    `Fetch date: ${date}`,
-    '',
-    `- NSE F&O underlyings and permitted lot sizes: [NSE Equity Derivatives Contract Information](${nseContractsUrl})`,
-    `- Company names and industry classification: [NSE Indices constituent data](${nseIndicesConstituentsUrl})`,
-    `- NSE equity symbol tokens: [Angel One public scrip master](${angelMasterUrl})`,
-    '',
-    `Rows generated: ${stocks.length}`,
-    '',
-    'The script fails instead of writing when a listed future underlying cannot be reconciled to all required source fields.',
-  ].join('\n')
-  await writeFile(resolve(process.cwd(), 'data/SOURCES.md'), `${sources}\n`)
-  console.log(`Wrote ${stocks.length} symbols. Duplicate symbols: 0.`)
+    '# Symbol data sources', '',
+    `As on: ${asOn}`, '',
+    '- F&O universe and monthly lot sizes: `data/raw/niftyFnO.csv`.',
+    '- Stock industries: `data/raw/ind_nifty500list.csv` (Nifty 500, `Industry` column).',
+    '- Non-Nifty 500 stock industries: `data/sector_overrides.csv` (`source=codex-assigned`).',
+    '- Angel One token lookup: pending; `angel_token` is intentionally blank.', '',
+    `Counts: ${stocks.length} stocks, ${indices.length} indices, ${rows.length} total symbols.`,
+    `Codex-assigned sectors: ${assigned.length ? assigned.map((row) => `${row.symbol} → ${row.sector}`).join('; ') : 'none'}.`,
+    `Next-month lot size marked unavailable by source: ${unavailableNextLots.length ? unavailableNextLots.join(', ') : 'none'}.`,
+  ].join('\n') + '\n'
+  await writeFile(resolve('data/SOURCES.md'), sources)
+  console.log(`Wrote ${rows.length} symbols: ${stocks.length} stocks, ${indices.length} indices.`)
+  console.log('Codex-assigned sectors:')
+  if (assigned.length) {
+    for (const row of assigned) console.log(`  ${row.symbol}: ${row.sector}`)
+  } else {
+    console.log('  none')
+  }
 }
 
-main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : 'Symbol refresh failed.')
-  process.exitCode = 1
-})
+function overrideRowsForSymbol(contents: string, symbol: string): boolean {
+  return parseCsv(contents).some((row) => getField(row, /^symbol$/i)?.toUpperCase() === symbol)
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  main().catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : 'Symbol refresh failed.')
+    process.exitCode = 1
+  })
+}

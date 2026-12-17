@@ -1,7 +1,12 @@
-# Symbol universe sources
+# Symbol data sources
 
-- NSE F&O underlyings and permitted lot sizes: https://www.nseindia.com/products-services/equity-derivatives-contract-information
-- NSE company names and industry classification: https://www.niftyindices.com/Index_Constituent_Data/ind_nifty500list.csv
-- Angel One NSE cash equity tokens: https://margincalculator.angelbroking.com/OpenAPI_File/files/OpenAPIScripMaster.json
+As on: 17 Dec 2026
 
-Fetch date: pending. The official downloads could not be retrieved from this environment, so `data/fno_stocks.csv` is an explicitly marked placeholder with zero data rows. Run `npm run symbols:refresh` locally to fetch, validate, and replace it. The script writes the successful fetch date and row count here.
+- F&O universe and monthly lot sizes: `data/raw/niftyFnO.csv`.
+- Stock industries: `data/raw/ind_nifty500list.csv` (Nifty 500, `Industry` column).
+- Non-Nifty 500 stock industries: `data/sector_overrides.csv` (`source=codex-assigned`).
+- Angel One token lookup: pending; `angel_token` is intentionally blank.
+
+Counts: 218 stocks, 6 indices, 224 total symbols.
+Codex-assigned sectors: UJJIVANSFB → Financial Services.
+Next-month lot size marked unavailable by source: INOXWIND.
