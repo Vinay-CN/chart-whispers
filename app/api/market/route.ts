@@ -1,5 +1,5 @@
 import { serverSupabase } from '../../../lib/db/server'
-import { day } from '../../../lib/core'
+import { atr, day, latestClose } from '../../../lib/core'
 import { demoProvider, instruments, liveProvider } from '../../../lib/workspace/server'
 import { demoTime, type MarketSnapshot } from '../../../lib/workspace/market'
 import { timeframes } from '../../../lib/workspace/model'
@@ -11,6 +11,7 @@ const catalog = new Set(instruments.map(row => row.symbol))
 type Frame = typeof timeframes[number]
 const historyDays: Record<Frame, number> = { '5m': 8, '15m': 8, '1h': 12, '1D': 36, '1W': 140 }
 const history = new Map<string, { expires: number; bars: Candle[] }>()
+const demoHistory = new Map<string, Candle[]>()
 let queuedHistory: Promise<void> | undefined
 
 async function refreshHistory(provider: PriceProvider, symbol: string, frame: Frame, now: number) {
@@ -36,14 +37,28 @@ export async function POST(request: Request) {
   const symbols = [...new Set(series.map(row => row.symbol))]
   const now = data.demo ? demoTime : Date.now()
   const snapshot: MarketSnapshot = { now, quotes: {}, candles: {}, expiry: {}, degraded: false }
+  const scanOnly = data.scanOnly === true
+  const atrBySeries: Record<string, number | null> = {}
+  if (scanOnly) snapshot.atrBySeries = atrBySeries
+  function put(key: string, frame: Frame, bars: Candle[]) {
+    if (scanOnly) {
+      const bar = latestClose(bars, frame, now)
+      const newest = bar && bars.find(entry => entry.closeAt === bar.closeAt)
+      snapshot.candles[key] = newest ? [newest] : []
+      atrBySeries[key] = atr(bars, frame, now)
+    } else snapshot.candles[key] = bars.slice(-180)
+  }
   try {
     const provider = data.demo ? demoProvider : await liveProvider()
-    const prices = provider.getLtp(symbols).then(quotes => { snapshot.quotes = quotes }, () => { snapshot.degraded = true })
+    const prices = data.historyOnly === true ? Promise.resolve() :
+      provider.getLtp(symbols).then(quotes => { snapshot.quotes = quotes }, () => { snapshot.degraded = true })
     for (const symbol of symbols) snapshot.expiry[symbol] = data.demo ? '2026-12-29' :
       'getExpiry' in provider ? provider.getExpiry?.(symbol) : undefined
     if (data.demo) {
       await Promise.all(series.map(async ({ key, symbol, frame }) => {
-        snapshot.candles[key] = await provider.getCandles(symbol, frame, new Date(now - historyDays[frame] * day), new Date(now))
+        const bars = demoHistory.get(key) ?? await provider.getCandles(symbol, frame, new Date(now - historyDays[frame] * day), new Date(now))
+        demoHistory.set(key, bars)
+        put(key, frame, bars)
       }))
     } else {
       const due = series.filter(row => (history.get(row.key)?.expires ?? 0) <= now)
@@ -55,7 +70,7 @@ export async function POST(request: Request) {
           history.set(first.key, { expires: now + 30_000, bars: history.get(first.key)?.bars ?? [] })
         }).finally(() => { queuedHistory = undefined })
       await queuedHistory
-      for (const row of series) snapshot.candles[row.key] = history.get(row.key)?.bars ?? []
+      for (const row of series) put(row.key, row.frame, history.get(row.key)?.bars ?? [])
     }
     await prices
     if (!data.demo) snapshot.now = Date.now()

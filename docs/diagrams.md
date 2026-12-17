@@ -55,3 +55,19 @@ flowchart LR
     Provider --> Dashboard
     Worker[Service worker] --> Demo
 ```
+
+## Watch Board flow
+
+```mermaid
+flowchart LR
+    Provider[PriceProvider] --> Scan[Quotes, latest closes and ATR]
+    Levels[Saved active levels] --> Scan
+    Scan --> Filters[Shared Dashboard and Watch Board filters]
+    Filters --> Heatmap[Sector proximity]
+    Filters --> Page[Up to 16 symbols per page]
+    Page --> History[Visible-page candles and optional OI]
+    History --> Charts[Lazy mini charts and full chart links]
+    Page --> Grid[Desktop grid or mobile swipe list]
+    Grid --> Draft[Browser draft]
+    Draft --> Board[Named Supabase board or local demo board]
+```

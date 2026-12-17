@@ -42,3 +42,13 @@ The adapter assembles OI from FULL quotes for listed NFO contracts. If any contr
 Apply the repository migrations, enable email authentication, and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_APP_URL`. Allow the app’s `/auth/callback` URL under Supabase Auth redirect URLs. The default PKCE magic link works in the browser where it was requested. For links opened on a different device, configure the email template to pass `{{ .TokenHash }}` as `token_hash` to the app’s `/auth/callback` route.
 
 The demo works without these environment variables. To test the production PWA locally, run `npm run build` and then `PLAYWRIGHT_PRODUCTION=1 npm run test:e2e`.
+
+## Watch Board
+
+Dashboard and Watch Board share the same scan and filter controls. The scanner receives quotes, the latest completed candle, and ATR per active level timeframe. This avoids downloading full histories for the entire watch list. The chart timeframe controls visible candles. Break filters and ATR continue to use each saved level’s timeframe.
+
+The board paginates before opening any charts. The 2 × 2 and 3 × 3 presets show up to 4 and 9 cards. The 4 × 4 and free layouts show up to 16. Only symbols on the page request chart histories and optional OI. The browser opens each chart canvas on intersection and limits live polling to one request per channel every three seconds. On phones the page becomes a vertical swipe list with no drag handles.
+
+Saved boards store filters and chart coordinates in the existing RLS-protected `boards` table. A browser draft retains in-progress rearrangements across reloads. Saving makes a named snapshot available to signed-in devices. Demo named boards and drafts both use local storage. A layout belongs to its preset and visible symbol group, so filtering to a different set does not erase the original arrangement.
+
+The chart route shares the mini chart renderer and provides a larger, zoomable view. Saved levels are solid and reference levels are dashed. Daily history feeds the core PDH, PDL, Classic pivots and CPR calculations. The optional OI channel derives levels from expiry-matched provider snapshots. When the broker cannot supply a chain, the card shows unavailable or unsupported.

@@ -22,10 +22,13 @@ export async function sampleLevels(): Promise<SavedLevel[]> {
     const price = quotes[symbol]?.price
     if (price === undefined) return []
     const edge = Math.round(price * (1 + (index % 2 ? 1 : -1) * (index + 1) / 1000) * 100) / 100
+    const trendline = symbol === 'TATASTEEL'
+    const upper = symbol === 'INFY' ? edge + 5 : edge
     return [{
       id: '00000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'), symbol,
-      label: index % 2 ? 'R1' : 'S1', kind: index % 2 ? 'resistance' : 'support',
-      low: edge, high: edge, timeframe: '15m', notes: '', tags: ['Demo'], active: true, revision: 1,
+      label: index % 2 ? 'R1' : 'S1', kind: trendline ? 'trendline' : index % 2 ? 'resistance' : 'support',
+      ...(trendline ? { trend_role: 'resistance' as const, t1: demoTime - 4 * 3600_000, p1: edge, t2: demoTime, p2: edge + 5 } : {}),
+      low: edge, high: trendline ? edge + 5 : upper, timeframe: '15m', notes: '', tags: ['Demo'], active: true, revision: 1,
     }]
   })
 }
