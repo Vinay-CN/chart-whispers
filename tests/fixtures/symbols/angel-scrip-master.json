@@ -1,9 +1,0 @@
-[
-  {"token":"101","symbol":"ALPHA-EQ","name":"ALPHA","expiry":"","lotsize":"1","instrumenttype":"","exch_seg":"NSE"},
-  {"token":"102","symbol":"BETA-EQ","name":"BETA","expiry":"","lotsize":"1","instrumenttype":"","exch_seg":"NSE_CM"},
-  {"token":"201","symbol":"ALPHA31DEC26FUT","name":"ALPHA","expiry":"31DEC2026","lotsize":"25","instrumenttype":"FUTSTK","exch_seg":"NFO"},
-  {"token":"202","symbol":"BETA31DEC26FUT","name":"BETA","expiry":"31DEC2026","lotsize":"40","instrumenttype":"FUTSTK","exch_seg":"NFO"},
-  {"token":"203","symbol":"ALPHA28JAN27FUT","name":"ALPHA","expiry":"28JAN2027","lotsize":"25","instrumenttype":"FUTSTK","exch_seg":"NFO"},
-  {"token":"301","symbol":"INDEX31DEC26FUT","name":"INDEX","expiry":"31DEC2026","lotsize":"50","instrumenttype":"FUTIDX","exch_seg":"NFO"},
-  {"token":"401","symbol":"OLD30NOV26FUT","name":"OLD","expiry":"30NOV2026","lotsize":"10","instrumenttype":"FUTSTK","exch_seg":"NFO"}
-]

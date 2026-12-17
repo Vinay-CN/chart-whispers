@@ -1,63 +1,70 @@
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { buildStocks, parseNifty500Csv, type AngelInstrument } from '../scripts/refresh-symbols'
+import { buildSymbolRows } from '../scripts/refresh-symbols'
 
 const fixture = (name: string) => readFile(resolve('tests/fixtures/symbols', name), 'utf8')
 
-describe('symbol refresh source parsing', () => {
-  it('reports an HTML block page instead of exposing a low-level CSV parser error', () => {
-    expect(() => parseNifty500Csv('<!DOCTYPE html><html><head><title>Denied</title></head></html>'))
-      .toThrow(/Nifty Indices returned an HTML page[\s\S]*https:\/\/www\.niftyindices\.com[\s\S]*Download[\s\S]*in a browser/)
+describe('local symbol refresh parser', () => {
+  it('parses BOM, whitespace, quoted commas, indexes, monthly lots and codex overrides', async () => {
+    const [fno, nifty, overrides] = await Promise.all([
+      fixture('nifty-fno-small.csv'),
+      fixture('nifty500-small.csv'),
+      fixture('sector-overrides-small.csv'),
+    ])
+    const rows = buildSymbolRows(`\uFEFF${fno}`, nifty, overrides, new Date(Date.UTC(2026, 11, 17)))
+
+    expect(rows).toEqual([
+      {
+        symbol: 'BANKNIFTY',
+        name: 'Nifty Bank',
+        instrument_type: 'index',
+        sector: 'Index',
+        lot_size: 30,
+        lot_size_next: 30,
+        angel_token: '',
+      },
+      {
+        symbol: 'EXAMPLE',
+        name: 'Example Holdings, Ltd.',
+        instrument_type: 'stock',
+        sector: 'Industrials',
+        lot_size: 45,
+        lot_size_next: 50,
+        angel_token: '',
+      },
+      {
+        symbol: 'SMALLFIN',
+        name: 'Small Finance Bank',
+        instrument_type: 'stock',
+        sector: 'Financial Services',
+        lot_size: 100,
+        lot_size_next: '',
+        angel_token: '',
+      },
+    ])
   })
 
-  it('selects nearest-expiry stock futures and joins cash tokens and sectors', async () => {
-    const [angelJson, niftyCsv, overridesCsv] = await Promise.all([
-      fixture('angel-scrip-master.json'),
-      fixture('nifty500.csv'),
-      fixture('sector-overrides.csv'),
+  it('rejects duplicate symbols', async () => {
+    const [fno, nifty, overrides] = await Promise.all([
+      fixture('nifty-fno-small.csv'),
+      fixture('nifty500-small.csv'),
+      fixture('sector-overrides-small.csv'),
     ])
-
-    const stocks = buildStocks(
-      JSON.parse(angelJson) as AngelInstrument[],
-      niftyCsv,
-      overridesCsv,
-      new Date('2026-12-01T00:00:00.000Z'),
-    )
-
-    expect(stocks).toEqual([
-      { symbol: 'ALPHA', name: 'ALPHA', sector: 'Industrials', lot_size: 25, angel_token: '101' },
-      { symbol: 'BETA', name: 'BETA', sector: 'Consumer Services', lot_size: 40, angel_token: '102' },
-    ])
+    const duplicate = `${fno}\n\"Another Example\",https://example.test/duplicate,EXAMPLE,40,40,40`
+    expect(() => buildSymbolRows(duplicate, nifty, overrides, new Date(Date.UTC(2026, 11, 17))))
+      .toThrow('Duplicate symbol in F&O source: EXAMPLE.')
   })
 
-  it('lists every sector gap clearly and does not return rows with blank sectors', async () => {
-    const [angelJson, niftyCsv] = await Promise.all([
-      fixture('angel-scrip-master.json'),
-      fixture('nifty500.csv'),
+  it('rejects missing sectors and nonpositive lot sizes', async () => {
+    const [fno, nifty] = await Promise.all([
+      fixture('nifty-fno-small.csv'),
+      fixture('nifty500-small.csv'),
     ])
-
-    expect(() => buildStocks(
-      JSON.parse(angelJson) as AngelInstrument[],
-      niftyCsv,
-      'symbol,sector\n',
-      new Date('2026-12-01T00:00:00.000Z'),
-    )).toThrow('Missing sectors for 1 F&O symbol(s): BETA. Add them to data/sector_overrides.csv (symbol,sector) and rerun.')
-  })
-
-  it('rejects an F&O symbol without a matching NSE cash -EQ token', async () => {
-    const [angelJson, niftyCsv, overridesCsv] = await Promise.all([
-      fixture('angel-scrip-master.json'),
-      fixture('nifty500.csv'),
-      fixture('sector-overrides.csv'),
-    ])
-    const instruments = (JSON.parse(angelJson) as AngelInstrument[]).filter((row) => row.name !== 'BETA' || row.exch_seg === 'NFO')
-
-    expect(() => buildStocks(
-      instruments,
-      niftyCsv,
-      overridesCsv,
-      new Date('2026-12-01T00:00:00.000Z'),
-    )).toThrow('No matching Angel One NSE cash -EQ instrument/token found for F&O symbol BETA.')
+    const overrides = await fixture('sector-overrides-small.csv')
+    expect(() => buildSymbolRows(fno, nifty, 'symbol,sector,source\n', new Date(Date.UTC(2026, 11, 17))))
+      .toThrow('Missing sector for SMALLFIN; add it to data/sector_overrides.csv.')
+    expect(() => buildSymbolRows(fno.replace('"45"', '"0"'), nifty, overrides, new Date(Date.UTC(2026, 11, 17))))
+      .toThrow('EXAMPLE has invalid Dec 2026 lot size: 0.')
   })
 })

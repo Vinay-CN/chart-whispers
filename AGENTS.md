@@ -46,7 +46,9 @@ Levels live in **my own cloud database**, not inside a charting app. The dashboa
 /lib/db              Supabase client + typed queries
 /worker              Alert worker (polls prices, evaluates levels, sends Telegram)
 /supabase/migrations SQL migrations
-/data/fno_stocks.csv symbol, name, sector, lot_size, angel_token (seed list)
+/data/raw/niftyFnO.csv, data/raw/ind_nifty500list.csv local source files (gitignored)
+/data/fno_stocks.csv symbol, name, instrument_type, sector, lot_size, lot_size_next, angel_token
+/data/sector_overrides.csv symbol, sector, source (codex-assigned for assigned rows)
 /docs                ARCHITECTURE.md, diagrams (Mermaid), CHECKPOINTS.md, screenshots/
 /tests               unit + e2e
 ```
@@ -164,6 +166,8 @@ backtest_runs(
 ```
 
 Enable RLS on every table. On user-owned tables, including the added tables, restrict reads and writes to `user_id = auth.uid()`. Enforce matching parent ownership on level-linked rows. Event and outcome ownership must match the parent level. On `level_state`, deny browser roles all access. The service-role worker maintains the checkpoint, and a database trigger initializes or resets it after level edits.
+
+The committed `data/fno_stocks.csv` symbol catalog has the columns `symbol`, `name`, `instrument_type` (`index` or `stock`), `sector`, `lot_size` (as of the source month), `lot_size_next` (following month), and `angel_token` (blank until Angel One token lookup is implemented). A source `-` for the next-month lot is stored as blank; current-month lots must be positive integers, and populated next-month lots must also be positive integers. This static catalog is not a user-owned Supabase table. Indices use sector `Index`; stock sectors come from the Nifty 500 Industry field or a traceable `codex-assigned` row in `data/sector_overrides.csv`.
 
 Keep one checkpoint per level. Initialize its candle watermark to the revision start (or reactivation time), then advance it to each consumed candle close. Preserve `last_sent` on reset. For each worker decision, lock the level then its checkpoint, verify the revision and active flag, and commit state, outcome and any alert event together before dispatch. A send reservation counts toward cooldown while its result is unknown. Store confirmed Telegram acceptance as `sent`, a definite rejection as `failed`, and an ambiguous or interrupted attempt as `unknown`. Never resend an unknown attempt. Track delivery on `alert_events` itself.
 
