@@ -86,6 +86,10 @@ flowchart LR
     Chart --> References[Core reference levels and optional provider OI]
     Chart --> Renderer[Dark candles, volume and native price labels]
     References --> Renderer
+    Levels --> Fit[Fit price scale to candles and active levels]
+    Fit --> Renderer
+    Renderer --> Edges[Edge badges for manual price zoom]
+    Renderer --> Tooltip[Hovered level distance and history]
     Chart --> Pointer[Chart click, anchor draw or line drag]
     References --> Confirm[Shared level editor]
     Pointer --> Confirm

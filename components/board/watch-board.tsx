@@ -77,9 +77,9 @@ export function OverlayControls({ overlays, onChange }: { overlays: Overlays; on
   </fieldset>
 }
 
-function Tile({ row, demo, filters, bars, daily, now, oi, oiError }: {
+function Tile({ row, demo, filters, bars, daily, now, oi, oiError, database }: {
   row: ScanRow; demo: boolean; filters: BoardFilters; bars?: Candle[]; daily?: Candle[]
-  now: number; oi?: OiResult; oiError: boolean
+  now: number; oi?: OiResult; oiError: boolean; database: SupabaseClient | null
 }) {
   const lines = useMemo(() => referenceLines(daily ?? [], now, filters.overlays, oi), [daily, now, filters.overlays, oi])
   const recent = useMemo(() => bars?.slice(-64), [bars])
@@ -98,7 +98,7 @@ function Tile({ row, demo, filters, bars, daily, now, oi, oiError }: {
       </Link>
       <span className="board-grip" aria-hidden="true" title="Drag chart">⠿</span>
     </header>
-    <CandleChart symbol={row.symbol} bars={recent} levels={row.levels} lines={lines} price={row.price} />
+    <CandleChart symbol={row.symbol} bars={recent} levels={row.levels} lines={lines} price={row.price} quoteAt={row.quoteAt} database={database} />
     <footer className="tile-meta">
       <span className={'market-' + row.side}>{row.level ? row.level.label + ' ' + nearPrice + ' · ' + (row.distance ? distance + ' away' : 'At level') : 'Distance unavailable'}</span>
       <span>Lot {row.lot}{row.expiry && <> · <ExpiryBadge date={row.expiry} /></>}</span>
@@ -199,7 +199,7 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
   }
 
   function renderTile(symbol: string) {
-    return <Tile row={bySymbol.get(symbol)!} demo={demo} filters={filters}
+    return <Tile row={bySymbol.get(symbol)!} demo={demo} filters={filters} database={database}
       bars={details.market?.candles[symbol + ':' + filters.timeframe]}
       daily={details.market?.candles[symbol + ':1D']} now={details.now || now} oi={details.oi[symbol]} oiError={details.oiError} />
   }

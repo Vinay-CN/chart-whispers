@@ -125,3 +125,40 @@
 @media (max-width: 767px) {
   .chart-legend { font-size: 11px; left: 6px; right: 74px; top: 5px; }
 }
+
+.dark-chart-full { --chart-controls-height: 30px; }
+.dark-chart-full .chart-canvas { top: var(--chart-controls-height); }
+.dark-chart-full .chart-legend { top: calc(var(--chart-controls-height) + 7px); }
+.chart-level-controls {
+  position: absolute; z-index: 2; inset: 0 0 auto; height: var(--chart-controls-height);
+  display: flex; align-items: center; gap: 5px; padding: 0 7px; border-bottom: 1px solid var(--chart-axis);
+}
+.dark-chart :is(.chart-level-controls, .chart-edge) button {
+  background: var(--chart-bg); color: var(--chart-text); border: 1px solid var(--chart-axis);
+  min-height: 22px; padding: 2px 7px; border-radius: 6px; font-size: 11px; line-height: 1.2;
+}
+.dark-chart .chart-level-controls button[aria-pressed=true] {
+  color: var(--chart-up); border-color: var(--chart-up); background: var(--chart-support-zone);
+}
+.chart-edge {
+  position: absolute; z-index: 3; inset-inline: 8px 76px;
+  display: flex; gap: 4px; overflow-x: auto; padding: 3px 2px; pointer-events: auto;
+}
+.chart-edge-top { top: calc(var(--chart-controls-height, 0px) + 28px); }
+.chart-edge-bottom { bottom: 24%; }
+.dark-chart .chart-edge button { flex: none; font-variant-numeric: tabular-nums; }
+.dark-chart .chart-edge button[data-role=support] { border-color: var(--chart-up); color: var(--chart-up); }
+.dark-chart .chart-edge button[data-role=resistance] { border-color: var(--chart-down); color: var(--chart-down); }
+.chart-level-tooltip {
+  position: absolute; z-index: 4; bottom: 24%; right: 76px; pointer-events: none;
+  max-width: calc(100% - 84px); background: var(--chart-bg); color: var(--chart-text);
+  border: 1px solid var(--chart-crosshair); border-radius: 6px; padding: 6px 8px; font-size: 11px;
+}
+.chart-level-tooltip strong { display: block; margin-bottom: 4px; }
+.chart-level-tooltip dl { margin: 0; display: grid; gap: 3px; }
+.chart-level-tooltip dl div { display: flex; gap: 10px; justify-content: space-between; }
+.chart-level-tooltip dd { margin: 0; }
+@media (max-width: 767px) {
+  .chart-edge-top { top: calc(var(--chart-controls-height, 0px) + 52px); }
+  .chart-edge-bottom { bottom: 28%; }
+}
