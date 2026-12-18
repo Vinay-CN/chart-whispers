@@ -190,7 +190,7 @@ export function FullChart({ instrument, levels, frame, demo, backtest, ...action
           </div>
         </div>
         <div className="stock-plot">
-          <CandleChart symbol={symbol} bars={recent} levels={active} lines={displayed} anchor={anchor} full
+          <CandleChart symbol={symbol} name={instrument.name} price={price} bars={recent} levels={active} lines={displayed} anchor={anchor} full
             interaction={{ enabled: !busy && !draft && !sheetOpen, drawing, pick,
               move: level => { void run(() => persist([level])) } }} />
           {draft && <div className="chart-add-popover" role="dialog" aria-label="Add level" ref={popup}

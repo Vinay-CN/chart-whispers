@@ -71,7 +71,7 @@ flowchart LR
     Filters --> Heatmap[Sector proximity]
     Filters --> Page[Up to 16 symbols per page]
     Page --> History[Visible-page candles and optional OI]
-    History --> Charts[Lazy mini charts and full chart links]
+    History --> Charts[Lazy candlestick charts with volume and price lines]
     Page --> Grid[Desktop grid or mobile swipe list]
     Grid --> Draft[Browser draft]
     Draft --> Board[Named Supabase board or local demo board]
@@ -84,6 +84,8 @@ flowchart LR
 flowchart LR
     Chart[Symbol chart] --> Market[PriceProvider candles, volume and quote]
     Chart --> References[Core reference levels and optional provider OI]
+    Chart --> Renderer[Dark candles, volume and native price labels]
+    References --> Renderer
     Chart --> Pointer[Chart click, anchor draw or line drag]
     References --> Confirm[Shared level editor]
     Pointer --> Confirm
@@ -109,6 +111,6 @@ flowchart LR
     HistoryAPI --> Provider[Server PriceProvider]
     Provider --> Replay[Pure core state-machine replay]
     Levels --> Replay
-    Replay --> Results[Counts and chart touch markers]
+    Replay --> Results[Counts and dark chart with touch markers]
     Results --> Save[Owned backtest runs or demo storage]
 ```
