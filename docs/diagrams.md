@@ -1,6 +1,6 @@
 # Core decision flow
 
-The [worker](ARCHITECTURE.md) supplies inputs and handles persistence and delivery. Each tick evaluates one level.
+The worker supplies inputs and persists each level decision. Each tick evaluates one level; v1 records state events and outcomes but does not deliver external notifications.
 
 ```mermaid
 flowchart TD
@@ -17,9 +17,9 @@ flowchart TD
     Broken --> Cooldown{Same kind inside cooldown?}
     Touched --> Cooldown
     Approach --> Cooldown
-    Cooldown -- No --> Reserve[Reserve notification]
+    Cooldown -- No --> Record[Record status event]
     Cooldown -- Yes --> Save[Return checkpoint and any outcome]
-    Reserve --> Save
+    Record --> Save
     Retreat --> Save
 ```
 
@@ -49,7 +49,7 @@ flowchart LR
     Demo --> Mock[Mock market snapshot]
     Account[Signed-in routes] --> Auth[Supabase magic link]
     Account --> RLS[Supabase levels and templates with RLS]
-    Account --> Activity[Dashboard alerts and outcomes with RLS]
+    Account --> Activity[Dashboard status events and outcomes with RLS]
     IndexStrip[Workspace index strip] -->|Quotes only| Market
     Account --> Market[Market route with demo and authenticated modes]
     Market --> Provider[Server PriceProvider]
@@ -58,6 +58,8 @@ flowchart LR
     Provider --> Dashboard
     Worker[Service worker] --> Demo
 ```
+
+Telegram, Web Push and market summaries are post-v1. The `alert_events` and `level_outcomes` records shown here support v1 status and stats.
 
 ## Watch Board flow
 
