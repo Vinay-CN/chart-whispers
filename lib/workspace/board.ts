@@ -22,6 +22,8 @@ export const boardDefaults: BoardFilters = {
 }
 
 export const demoBoards: Board[] = [
+  { id: 'demo-morning', name: 'Morning watch', filters: { ...boardDefaults, preset: '3x3', group: true,
+    overlays: { ...boardDefaults.overlays, previousDay: false } }, layout: {} },
   { id: 'demo-overview', name: 'Market overview', filters: boardDefaults, layout: {} },
   { id: 'demo-support', name: 'Near support', filters: { ...boardDefaults, status: 'near_support' }, layout: {} },
 ]

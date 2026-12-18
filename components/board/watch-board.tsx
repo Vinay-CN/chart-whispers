@@ -4,18 +4,20 @@ import { useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Layout } from 'react-grid-layout'
-import { levelSeries, filterRows, scanRows, type ScanRow } from '../../lib/workspace/scan'
+import { levelSeries, filterRows, scanRows, statuses, type ScanRow } from '../../lib/workspace/scan'
 import { type Instrument, type SavedLevel, timeframes } from '../../lib/workspace/model'
 import {
   boardDefaults, chartLimit, layoutKey, presets, readFilters, referenceLines,
-  type Board, type BoardFilters, type BoardLayouts, type Frame, type Preset, type Overlays, type OiResult,
+  type Board, type BoardFilters, type BoardLayouts, type Frame, type Overlays, type OiResult,
 } from '../../lib/workspace/board'
 import { ActiveFilters, FilterDrawer } from '../filter-drawer'
-import { ExpiryBadge, formatDistance, formatPrice } from '../market-format'
+import { ExpiryBadge, formatChange, formatDistance, formatPrice, marketTone } from '../market-format'
+import { UiIcon } from '../ui-icon'
 import { useMarket } from '../use-market'
 import { BoardGrid } from './board-grid'
 import { CandleChart } from './chart'
 import { useChartData } from './use-chart-data'
+import { boundsAt } from '../../lib/core'
 import type { Candle } from '../../lib/providers/types'
 
 type Draft = { filters: BoardFilters; layout: BoardLayouts; name: string; active: string }
@@ -81,22 +83,26 @@ function Tile({ row, demo, filters, bars, daily, now, oi, oiError }: {
 }) {
   const lines = useMemo(() => referenceLines(daily ?? [], now, filters.overlays, oi), [daily, now, filters.overlays, oi])
   const recent = useMemo(() => bars?.slice(-64), [bars])
+  const nearest = row.level && boundsAt(row.level, row.quoteAt ?? now)
+  const nearPrice = nearest ? (nearest.low === nearest.high ? formatPrice(nearest.low) :
+    formatPrice(nearest.low) + '–' + formatPrice(nearest.high)) : ''
   const distance = formatDistance(row.distance, filters.mode)
   const url = (demo ? '/demo' : '') + '/chart/' + encodeURIComponent(row.symbol) + '?timeframe=' + filters.timeframe
   return <article className="board-tile panel" data-testid="watch-chart" data-symbol={row.symbol}>
     <header className="tile-heading">
       <Link href={url} prefetch={false} className="tile-market-link" aria-label={'Open ' + row.symbol + ' chart'}>
         <div className="tile-symbol"><span className="tile-link">{row.symbol}</span>
-          <span className="tile-ltp">{formatPrice(row.price)}</span></div>
-        <div className="tile-meta">
-          <span title={row.level ? row.level.label + ' · ' + row.level.kind : undefined}>{row.level ? row.level.label + ' · ' + row.level.kind : 'No current distance'}</span>
-          <span className={'chip distance-pill market-' + row.side}>{distance}</span>
-          <span>Lot {row.lot}</span>{row.expiry && <ExpiryBadge date={row.expiry} />}
-        </div>
+          <span className={'tile-status tile-status-' + (row.chip === 'Broke down' ? 'down' : row.chip === 'Approaching' ? 'approaching' : row.chip === 'Watching' ? 'watching' : 'up')}>{row.chip === 'Approaching' && row.level ? row.level.label + ' · ' + distance : row.chip}</span></div>
+        <div className="tile-quote"><strong>{formatPrice(row.price)}</strong>
+          {row.change !== undefined && <span className={'market-' + marketTone(row.change)}>{formatChange(row.change)}</span>}</div>
       </Link>
       <span className="board-grip" aria-hidden="true" title="Drag chart">⠿</span>
     </header>
-    <CandleChart symbol={row.symbol} bars={recent} levels={row.levels} lines={lines} />
+    <CandleChart symbol={row.symbol} bars={recent} levels={row.levels} lines={lines} change={row.change} />
+    <footer className="tile-meta">
+      <span className={'market-' + row.side}>{row.level ? row.level.label + ' ' + nearPrice + ' · ' + (row.distance ? distance + ' away' : 'At level') : 'Distance unavailable'}</span>
+      <span>Lot {row.lot}{row.expiry && <> · <ExpiryBadge date={row.expiry} /></>}</span>
+    </footer>
     {filters.overlays.oi && <small className="tile-footer">{oi?.status === 'ok' ?
       'OI · ' + oi.expiry + ' · ' + (demo ? 'Demo snapshot' : Math.max(0, Math.floor((now - oi.capturedAt) / 60_000)) + 'm old') :
       oi?.status === 'not_supported' ? 'OI not supported' : oi?.status === 'unavailable' || oiError ? 'OI unavailable' : 'Loading OI…'}</small>}
@@ -108,9 +114,11 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
   demo: boolean; database: SupabaseClient | null; userId?: string
 }) {
   const key = 'chart-whispers:watch-board:v1:' + (demo ? 'demo' : userId)
+  const defaultBoard = demo ? initialBoards.find(board => board.id === 'demo-morning') : undefined
   const [stored, setStored] = useState(() => restore(key, {
     boards: initialBoards,
-    draft: { filters: { ...boardDefaults, mode: initialMode }, layout: {}, name: '', active: '' },
+    draft: { filters: { ...(defaultBoard?.filters ?? boardDefaults), mode: initialMode }, layout: {},
+      name: defaultBoard?.name ?? '', active: defaultBoard?.id ?? '' },
   }, demo))
   const { draft, boards } = stored
   const { filters, layout } = draft
@@ -124,7 +132,8 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
     [levels, catalog, market, now, filters.mode, threshold])
   const visible = filterRows(rows, filters)
   const grouped = groupRows(visible, filters.group)
-  const ordered = [...grouped.values()].flat()
+  const ordered = [...grouped].sort(([a, first], [b, second]) =>
+    second.length - first.length || a.localeCompare(b)).flatMap(([, group]) => group)
   const pageSize = filters.preset === 'free' ? chartLimit : presets[filters.preset] ** 2
   const pages = Math.max(1, Math.ceil(ordered.length / pageSize))
   const current = Math.min(page, pages - 1)
@@ -195,31 +204,46 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
       daily={details.market?.candles[symbol + ':1D']} now={details.now || now} oi={details.oi[symbol]} oiError={details.oiError} />
   }
 
+  const boardName = boards.find(board => board.id === draft.active)?.name ?? 'Watch Board'
+  const filterCount = Number(!!filters.status) + filters.sectors.length + Number(filters.limitEnabled)
+  const description = [filters.status ? statuses[filters.status] : 'All levels',
+    filters.sectors.length ? filters.sectors.join(', ') : '', filters.limitEnabled ? 'Within ' + filters.max + (filters.mode === 'atr' ? ' ATR' : '%') : '',
+    filters.timeframe, visible.length + ' symbols'].filter(Boolean).join(' · ')
+
   return <section className="stack watch-board">
-    <div className="page-head"><h1>Watch Board</h1><small>{visible.length} symbols</small></div>
-    <div className="panel board-toolbar actions">
-      <FilterDrawer value={filters} sectors={sectors} change={next => updateFilters({ ...filters, ...next })}>
-        <label>Chart timeframe<select value={filters.timeframe} onChange={e => updateFilters({ ...filters, timeframe: e.target.value as Frame })}>
-          {timeframes.map(tf => <option key={tf}>{tf}</option>)}</select></label>
-        <label className="check"><input type="checkbox" checked={filters.group}
-          onChange={e => updateFilters({ ...filters, group: e.target.checked })} />Group by sector</label>
-        <OverlayControls overlays={filters.overlays} onChange={overlays => change({ filters: { ...filters, overlays } })} />
-      </FilterDrawer>
-      <select aria-label="Layout" value={filters.preset} onChange={e => updateFilters({ ...filters, preset: e.target.value as Preset })}>
-        <option value="2x2">2 × 2</option><option value="3x3">3 × 3</option><option value="4x4">4 × 4</option><option value="free">Free layout</option>
-      </select>
-      <select aria-label="Saved boards" value="" onChange={e => loadBoard(e.target.value)}>
-        <option value="" disabled>{boards.find(board => board.id === draft.active)?.name ?? 'Saved boards'}</option>
-        {boards.map(board => <option value={board.id} key={board.id}>{board.name}</option>)}
-      </select>
-      <button className="primary" onClick={() => { setMessage(''); saveDialog.current?.showModal() }}>Save board</button>
-      <ActiveFilters value={filters} change={next => updateFilters({ ...filters, ...next })} />
-      {pages > 1 && <nav className="actions board-pages" aria-label="Chart pages">
-        <button disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>
-        <span>{current + 1} / {pages}</span>
-        <button disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Next</button>
-      </nav>}
+    <div className="board-toolbar">
+      <div className="board-intro">
+        <div className="board-name">
+          <h1>{boardName}</h1><UiIcon name="chevron" />
+          <select aria-label="Saved boards" value="" onChange={e => loadBoard(e.target.value)}>
+            <option value="" disabled>{boardName}</option>
+            {boards.map(board => <option value={board.id} key={board.id}>{board.name}</option>)}
+          </select>
+        </div>
+        <p>{description}</p>
+      </div>
+      <div className="actions board-tools">
+        <div className="board-layouts" role="group" aria-label="Layout">
+          {([['2x2', '2×2'], ['3x3', '3×3'], ['4x4', '4×4'], ['free', 'Free']] as const).map(([preset, label]) =>
+            <button type="button" key={preset} aria-pressed={filters.preset === preset}
+              onClick={() => updateFilters({ ...filters, preset })}>{label}</button>)}
+        </div>
+        <FilterDrawer value={filters} count={filterCount} sectors={sectors} change={next => updateFilters({ ...filters, ...next })}>
+          <label>Chart timeframe<select value={filters.timeframe} onChange={e => updateFilters({ ...filters, timeframe: e.target.value as Frame })}>
+            {timeframes.map(tf => <option key={tf}>{tf}</option>)}</select></label>
+          <label className="check"><input type="checkbox" checked={filters.group}
+            onChange={e => updateFilters({ ...filters, group: e.target.checked })} />Group by sector</label>
+          <OverlayControls overlays={filters.overlays} onChange={overlays => change({ filters: { ...filters, overlays } })} />
+        </FilterDrawer>
+        <button className="primary" onClick={() => { setMessage(''); saveDialog.current?.showModal() }}>Save board</button>
+      </div>
     </div>
+    <ActiveFilters value={filters} change={next => updateFilters({ ...filters, ...next })} />
+    {pages > 1 && <nav className="actions board-pages" aria-label="Chart pages">
+      <button disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>
+      <span>{current + 1} / {pages}</span>
+      <button disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Next</button>
+    </nav>}
     <dialog ref={saveDialog} className="save-dialog panel" aria-label="Save board">
       <form className="stack" onSubmit={e => { e.preventDefault(); void saveBoard() }}>
         <label>Board name<input required maxLength={80} value={draft.name} onChange={e => change({ name: e.target.value })} /></label>
@@ -242,7 +266,7 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
       const grid = <BoardGrid key={scope} symbols={symbols} preset={filters.preset} saved={layout[scope]}
         save={items => storeLayout(scope, items)}>{renderTile}</BoardGrid>
       return filters.group ? <details open className="board-sector" key={sector}>
-        <summary>{sector} <span className="chip">{grouped.get(sector)?.length} symbols</span></summary>{grid}
+        <summary>{sector} <span>{grouped.get(sector)?.length}</span></summary>{grid}
       </details> : grid
     })}
   </section>

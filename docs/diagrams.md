@@ -49,9 +49,12 @@ flowchart LR
     Demo --> Mock[Mock market snapshot]
     Account[Signed-in routes] --> Auth[Supabase magic link]
     Account --> RLS[Supabase levels and templates with RLS]
-    Account --> Market[Authenticated market route]
+    Account --> Activity[Dashboard alerts and outcomes with RLS]
+    IndexStrip[Workspace index strip] -->|Quotes only| Market
+    Account --> Market[Market route with demo and authenticated modes]
     Market --> Provider[Server PriceProvider]
     Mock --> Dashboard[Core-driven dashboard]
+    Activity --> Dashboard
     Provider --> Dashboard
     Worker[Service worker] --> Demo
 ```

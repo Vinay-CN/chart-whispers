@@ -1,48 +1,97 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { signOut } from '../app/login/actions'
+import type { Instrument } from '../lib/workspace/model'
+import { UiIcon } from './ui-icon'
+import { MarketStrip } from './market-strip'
 
 const routes = [
-  { path: '/dashboard', label: 'Dashboard' },
-  { path: '/board', label: 'Watch Board' },
-  { path: '/levels', label: 'Levels' },
-  { path: '/alerts', label: 'Alerts' },
+  { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { path: '/board', label: 'Watch Board', icon: 'board' },
+  { path: '/levels', label: 'Levels', icon: 'levels' },
+  { path: '/alerts', label: 'Alerts', icon: 'alerts' },
 ] as const
 
-export function SiteHeader() {
+export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | 'name'>[] }) {
   const pathname = usePathname()
-  // Private workspace pages validate authentication before rendering.
   const privatePage = routes.some(route => pathname === route.path) || pathname.startsWith('/chart/')
+  const demo = pathname.startsWith('/demo/')
+  const mobileDashboard = pathname.endsWith('/dashboard')
   const prefix = privatePage ? '' : '/demo'
   const WorkspaceLink = privatePage ? Link : 'a'
+  const search = useRef<HTMLDialogElement>(null)
+  const searchInput = useRef<HTMLInputElement>(null)
+  const [query, setQuery] = useState('')
+  const term = query.trim().toUpperCase()
+  const matches = catalog.filter(row => row.symbol.includes(term) || row.name.toUpperCase().includes(term)).slice(0, 8)
+
+  function openSearch() {
+    setQuery('')
+    search.current?.showModal()
+    searchInput.current?.focus()
+  }
 
   useEffect(() => {
     try { document.documentElement.dataset.theme = localStorage.getItem('chart-whispers:theme') ?? '' } catch {}
+    function shortcut(event: KeyboardEvent) {
+      const target = event.target
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || search.current?.open ||
+        (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select')))) return
+      event.preventDefault()
+      openSearch()
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
   }, [])
 
   function toggleTheme() {
     const root = document.documentElement
-    const dark = root.dataset.theme === 'dark'
-    root.dataset.theme = dark ? 'light' : 'dark'
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'
     try { localStorage.setItem('chart-whispers:theme', root.dataset.theme) } catch {}
   }
 
-  return <header className="shell-header"><div className="header-inner">
-    <Link href="/" className="brand">Chart Whispers</Link>
-    <nav aria-label="Workspace">
-      {routes.map(route => {
+  return <header className={'shell-header' + (mobileDashboard ? ' dashboard-header' : '')}>
+    <div className="header-inner">
+      <Link href="/" className="brand" aria-label="Chart Whispers home">
+        <span className="brand-mark"><UiIcon name="logo" /></span>
+        <span className="brand-name">Chart Whispers</span>
+      </Link>
+      {mobileDashboard && <h1 className="mobile-header-title">Near your levels</h1>}
+      <nav aria-label="Workspace">{routes.map(route => {
         const href = prefix + route.path
         const active = href === pathname || (route.path === '/board' && pathname.startsWith(prefix + '/chart/'))
-        return <WorkspaceLink key={route.path} href={href} aria-current={active ? 'page' : undefined}>{route.label}</WorkspaceLink>
-      })}
-    </nav>
-    <div className="actions">
-      <button aria-label="Toggle light or dark theme" title="Toggle light or dark theme" onClick={toggleTheme}>Theme</button>
-      {privatePage && <form action={signOut}><button>Sign out</button></form>}
-      {!privatePage && pathname !== '/' && pathname !== '/login' && <Link className="quiet" href="/login">Sign in</Link>}
+        return <WorkspaceLink key={route.path} href={href} aria-label={route.label} aria-current={active ? 'page' : undefined}>
+          <span className="nav-icon"><UiIcon name={route.icon} /></span>
+          <span className="nav-label">{route.label}</span>{route.icon === 'board' && <span className="nav-short">Board</span>}
+        </WorkspaceLink>
+      })}</nav>
+      <button type="button" className="search-trigger" aria-label="Search symbols" aria-keyshortcuts="/" aria-haspopup="dialog" onClick={openSearch}>
+        <UiIcon name="search" /><span>Search symbol…</span><kbd>/</kbd>
+      </button>
+      <details className="account-menu"><summary aria-label="Account and appearance" title="Account and appearance"><UiIcon name="user" /></summary>
+        <div className="account-popover">
+          <button type="button" aria-label="Toggle light or dark theme" onClick={toggleTheme}>Toggle theme</button>
+          {privatePage ? <form action={signOut}><button>Sign out</button></form> : <Link href="/login">Sign in</Link>}
+        </div>
+      </details>
+      <dialog ref={search} className="search-dialog panel" aria-label="Search symbols" onClick={event => {
+        if (event.target === search.current) search.current.close()
+      }}>
+        <div className="actions">
+          <input ref={searchInput} aria-label="Symbol or company" placeholder="Search by symbol or company" value={query} onChange={event => setQuery(event.target.value)} />
+          <button type="button" onClick={() => search.current?.close()}>Close</button>
+        </div>
+        <ul>{matches.map(row => <li key={row.symbol}>
+          <WorkspaceLink href={prefix + '/chart/' + encodeURIComponent(row.symbol)} onClick={() => search.current?.close()}>
+            <strong>{row.symbol}</strong><small>{row.name}</small>
+          </WorkspaceLink>
+        </li>)}</ul>
+        {!matches.length && <p>No matching symbols.</p>}
+      </dialog>
     </div>
-  </div></header>
+    {(demo || privatePage) && <MarketStrip demo={demo} />}
+  </header>
 }

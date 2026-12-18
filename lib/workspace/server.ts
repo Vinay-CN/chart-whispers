@@ -16,29 +16,32 @@ export function liveProvider() {
 }
 
 export async function sampleLevels(): Promise<SavedLevel[]> {
-  const symbols = ['RELIANCE', 'INFY', 'HDFCBANK', 'TATASTEEL', 'NIFTY']
+  const symbols = ['RELIANCE', 'INFY', 'HDFCBANK', 'TATASTEEL', 'NIFTY', 'SBIN', 'ICICIBANK', 'HINDALCO']
   const quotes = await demoProvider.getLtp(symbols)
   return symbols.flatMap((symbol, index) => {
     const price = quotes[symbol]?.price
     if (price === undefined) return []
     const round = (value: number) => Math.round(value * 100) / 100
-    const edge = round(price * (1 + (index % 2 ? 1 : -1) * (index + 1) * 0.0009))
+    const role = index % 2 && symbol !== 'SBIN' ? 'resistance' : 'support'
     const trendline = symbol === 'TATASTEEL'
-    const upper = symbol === 'INFY' || trendline ? round(edge + price * 0.002) : edge
-    const level: SavedLevel = {
+    const edge = round(price * (symbol === 'SBIN' ? 0.998 : 1 + (role === 'resistance' ? 1 : -1) * (index + 1) * 0.0009))
+    const upper = symbol === 'INFY' || trendline || symbol === 'SBIN' ? round(edge + price * (symbol === 'SBIN' ? 0.004 : 0.002)) : edge
+    const primary: SavedLevel = {
       id: '00000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'), symbol,
-      label: index % 2 ? 'R1' : 'S1', kind: trendline ? 'trendline' : index % 2 ? 'resistance' : 'support',
+      label: role === 'resistance' ? 'R1' : 'S1', kind: trendline ? 'trendline' : role,
       ...(trendline ? { trend_role: 'resistance' as const, t1: demoTime - 4 * 3600_000, p1: edge, t2: demoTime, p2: upper } : {}),
       low: edge, high: upper, timeframe: '15m', notes: '', tags: ['Demo'], active: true, revision: 1,
     }
-    if (symbol !== 'RELIANCE') return [level]
-    return [level, ...([
-      ['S2', 'support', 0.985, 0.985],
+    const anchors = [
+      ['S2', 'support', 0.977, 0.977],
+      ['S1', 'support', 0.988, 0.988],
       ['R1', 'resistance', 1.012, 1.012],
-      ['R2', 'resistance', 1.022, 1.026],
-    ] as const).map(([label, kind, low, high], extra) => ({
-      ...level, id: '00000000-0000-4000-8000-' + String(10 + extra).padStart(12, '0'),
-      label, kind, low: round(price * low), high: round(price * high),
+      ['R2', 'resistance', 1.022, symbol === 'RELIANCE' ? 1.026 : 1.022],
+    ] as const
+    return [primary, ...anchors.filter(([label]) => label !== primary.label).map(([label, kind, low, high], extra): SavedLevel => ({
+      id: '00000000-0000-4000-8000-' + String((index === 0 ? 10 : 100 + index * 4) + extra).padStart(12, '0'),
+      symbol, label, kind, low: round(price * low), high: round(price * high), timeframe: '15m',
+      notes: '', tags: ['Demo'], active: true, revision: 1,
     }))]
   })
 }

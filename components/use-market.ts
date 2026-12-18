@@ -5,9 +5,9 @@ import type { MarketSnapshot } from '../lib/workspace/market'
 
 const delay = 3000
 
-export function useMarket(demo: boolean, series: readonly string[], view: 'scan' | 'history' | 'chart' = 'scan') {
-  const requestBody = JSON.stringify({ demo, series: [...new Set(series)].sort(), historyOnly: view === 'history', scanOnly: view === 'scan' })
-  const storageKey = view === 'scan' ? 'chart-whispers:demo-market' : 'chart-whispers:demo-charts'
+export function useMarket(demo: boolean, series: readonly string[], view: 'scan' | 'history' | 'chart' | 'quotes' = 'scan') {
+  const requestBody = JSON.stringify({ demo, series: [...new Set(series)].sort(), historyOnly: view === 'history', scanOnly: view === 'scan', quotesOnly: view === 'quotes' })
+  const storageKey = view === 'scan' ? 'chart-whispers:demo-market' : view === 'quotes' ? 'chart-whispers:demo-indices' : 'chart-whispers:demo-charts'
   const hasSeries = series.length > 0
   const [result, setResult] = useState<{ requestBody: string; snapshot: MarketSnapshot } | null>(null)
   const [clock, setClock] = useState(0)
