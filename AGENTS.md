@@ -4,16 +4,16 @@ Read this file fully before doing any work in this repo. It is the source of tru
 
 ## 1. What we are building
 
-**Chart Whispers** — a free, cross-device app for my manual NSE F&O analysis. It stores my levels, scans all 230 tracked stocks, shows charts and reference levels, sends Telegram and Web Push notifications, and helps me review my levels over time.
+**Chart Whispers** — a free, cross-device app for my manual NSE F&O analysis. It stores my levels, scans all 230 tracked stocks, shows charts and reference levels, and helps me review my levels over time.
 
 ### The problem (owner's pain points)
 1. Lines I draw on charts every day disappear.
 2. Nothing syncs between my laptop and my phone.
 3. I can't scan "which stocks are near my levels right now?" without opening every chart.
-4. I have to keep watching the screen — I want a notification instead.
+4. I need a quick way to see which stocks are near my levels without opening charts one by one.
 
 ### The core idea
-Levels live in **my own cloud database**, not inside a charting app. The dashboard, watch board and alerts all read from that one source of truth.
+Levels live in **my own cloud database**, not inside a charting app. The dashboard, watch board and status history all read from that one source of truth.
 
 ### Non-goals (do NOT build)
 - No order placement or trading of any kind.
@@ -28,7 +28,7 @@ Levels live in **my own cloud database**, not inside a charting app. The dashboa
 | Auth + DB + sync | Supabase (Postgres, Auth, Row Level Security) — free tier |
 | Charts | TradingView `lightweight-charts` (open source) |
 | Grid | `react-grid-layout` (drag, resize, rearrange) |
-| Alerts | Telegram Bot API + browser Web Push with VAPID |
+| Alert status and outcomes | Core state machine and event history; external delivery is post-v1 |
 | Live prices | Angel One SmartAPI (free) behind a `PriceProvider` interface |
 | Worker | Node + TypeScript process (`/worker`), runs locally or on a free host |
 | Tests | Vitest (unit), Playwright (e2e + screenshots) |
@@ -44,7 +44,7 @@ Levels live in **my own cloud database**, not inside a charting app. The dashboa
 /lib/core            PURE logic — no I/O. distance, zones, filters, alert state machine, market hours
 /lib/providers       PriceProvider interface + MockProvider + AngelOneProvider
 /lib/db              Supabase client + typed queries
-/worker              Alert worker (polls prices, evaluates levels, sends Telegram)
+/worker              Worker processes for market data and background tasks
 /supabase/migrations SQL migrations
 /data/raw/niftyFnO.csv, data/raw/ind_nifty500list.csv local source files (gitignored)
 /data/fno_stocks.csv symbol, name, instrument_type, sector, lot_size, lot_size_next, angel_token
@@ -56,6 +56,8 @@ Levels live in **my own cloud database**, not inside a charting app. The dashboa
 Rule: anything in `/lib/core` must be pure functions with unit tests. All business rules live there, never inside React components or the worker loop.
 
 ## 4. Data model (Supabase / Postgres)
+
+The notification-delivery fields in `user_settings`, `level_alert_settings`, `push_subscriptions` and `alert_events.delivery_status` are schema notes reserved for post-v1. They are not v1 delivery requirements. Keep `alert_events`, `level_state` and `level_outcomes` active in v1 for status and hit-rate logic.
 
 ```sql
 levels(
@@ -169,7 +171,7 @@ Enable RLS on every table. On user-owned tables, including the added tables, res
 
 The committed `data/fno_stocks.csv` symbol catalog has the columns `symbol`, `name`, `instrument_type` (`index` or `stock`), `sector`, `lot_size` (as of the source month), `lot_size_next` (following month), and `angel_token` (blank because Angel One resolves instruments at startup). A source `-` for the next-month lot is stored as blank; current-month lots must be positive integers, and populated next-month lots must also be positive integers. This static catalog is not a user-owned Supabase table. Indices use sector `Index`; stock sectors come from the Nifty 500 Industry field or a traceable `codex-assigned` row in `data/sector_overrides.csv`.
 
-Keep one checkpoint per level. Initialize its candle watermark to the revision start (or reactivation time), then advance it to each consumed candle close. Preserve `last_sent` on reset. For each worker decision, lock the level then its checkpoint, verify the revision and active flag, and commit state, outcome and any alert event together before dispatch. A send reservation counts toward cooldown while its result is unknown. Store confirmed Telegram acceptance as `sent`, a definite rejection as `failed`, and an ambiguous or interrupted attempt as `unknown`. Never resend an unknown attempt. Track delivery on `alert_events` itself.
+Keep one checkpoint per level. Initialize its candle watermark to the revision start (or reactivation time), then advance it to each consumed candle close. Preserve `last_sent` on reset. For each worker decision, lock the level then its checkpoint, verify the revision and active flag, and commit state, outcome and any alert event together. These event and outcome records support v1 status and stats. External dispatch is post-v1; retain the delivery fields and reservation rules for that future integration. Store confirmed Telegram acceptance as `sent`, a definite rejection as `failed`, and an ambiguous or interrupted attempt as `unknown`. Never resend an unknown attempt. Track delivery on `alert_events` itself.
 
 ## 5. Definitions (implement exactly; unit-test every one)
 
@@ -237,7 +239,7 @@ interface PriceProvider {
 
 ## 7. Full product screens and workflows
 
-1. **Levels** — pick a symbol (search the F&O list), add S1/S2/R1/R2 or custom; single price or zone; notes, tags, active toggle, "mark reviewed". CSV import/export, full data export, copy levels across timeframes, reusable templates, per-level journal and per-level alert settings. Import from a screenshot by calibrating two price-axis points, then detecting horizontal lines in-browser with OpenCV.js or clicking lines manually. Show every candidate for confirmation before saving.
+1. **Levels** — pick a symbol (search the F&O list), add S1/S2/R1/R2 or custom; single price or zone; notes, tags, active toggle, "mark reviewed". CSV import/export, full data export, copy levels across timeframes, reusable templates and per-level journal. Import from a screenshot by calibrating two price-axis points, then detecting horizontal lines in-browser with OpenCV.js or clicking lines manually. Show every candidate for confirmation before saving.
 2. **Dashboard** — table of all symbols with levels: price, nearest level (label + kind), distance in % or ATR units, status chip, expiry badge, lot size and OI change. Sort by distance. Filters (below) and a sector proximity heatmap.
 3. **Watch Board** — the headline feature:
    - Filters: near_resistance, near_support, broke_out_today, broke_down_today, in_zone; sector multi-select; max distance in % or ATR units.
@@ -249,21 +251,20 @@ interface PriceProvider {
    - Mobile (< 768 px): single-column swipe list, no drag/resize.
 4. **Chart / [symbol]** — full candle chart for 5m/15m/1h/1D/1W; click to add a horizontal level; drag a level to edit; levels saved instantly. Show PDH/PDL, weekly and monthly highs/lows, classic pivots, CPR and current-expiry maximum call/put OI strikes separately from my levels. A reference level can be adopted as my level.
 5. **Stats and learning** — level hit rate overall, per symbol, timeframe and sector; recent alert history, journal entries and a historical candle backtest of my levels.
-6. **Settings** — approach %, cooldown, Telegram connect (show bot link + chat-id step), Web Push subscription and VAPID, alert channels, quiet hours, digest preferences, stale-level review interval, distance mode, full data export and account deletion.
+6. **Settings** — stale-level review interval, distance mode, full data export and account deletion.
 
 Across screens, provide an offline-capable PWA, dark mode and keyboard shortcuts. Offline edits queue safely and reconcile when connectivity returns.
 
-## 8. Notifications and summaries
+## 8. Future (post-v1)
 
-- Message format: `🔔 TATASTEEL approaching R1 (₹152.40) — LTP ₹151.95, 0.30% away` / `✅ touched` / `🚀 broke out` / `🔻 broke down`.
-- Include a deep link to the chart page. Deliver eligible event alerts through Telegram and Web Push according to global and per-level settings.
-- Apply quiet hours to notifications. Provide a pre-market digest, post-market summary and stale-level review reminders using the configured schedule and market calendar.
-- Wording is informational only. No "buy"/"sell" language.
+The owner decided after using the app that Dashboard and Watch Board filters plus status chips cover the daily need to identify stocks near levels. External notifications and market summaries are out of scope for v1. Keep the core alert state machine, `alert_events` and `level_outcomes` for status chips, alert history and hit-rate statistics.
+
+Post-v1 features: Telegram and Web Push delivery, per-level and global notification settings, quiet hours, pre-market digests and post-market summaries. Stale-level review reminders remain a v1 feature and are independent of notification delivery.
 
 ## 9. Security rules (non-negotiable)
 
 - Secrets only in `.env.local` / host env vars. Commit `.env.example` with empty placeholders.
-- Never log, print, or commit tokens, PINs, TOTP secrets or Telegram bot tokens.
+- Never log, print, or commit broker credentials or future notification-channel secrets.
 - Broker credentials are used **only** in `/worker` and server-side code, never shipped to the browser.
 - Supabase service-role key only in the worker; the browser uses the anon key + RLS.
 
@@ -326,14 +327,13 @@ Match cost to difficulty, and write down why each time:
 - [ ] Full charts support 5m, 15m, 1h, 1D and 1W and direct level editing.
 - [ ] PDH/PDL, weekly/monthly H/L, classic pivots, CPR and current-expiry max call/put OI reference levels display separately and can be adopted.
 - [ ] Sector proximity heatmap shows the tracked universe and links to matching stocks.
-- [ ] Telegram and Web Push alerts respect market hours, cooldown, hysteresis, per-level settings and quiet hours.
-- [ ] Pre-market digest, post-market summary and stale-level review reminders work with the market calendar.
+- [ ] Stale-level review reminders work with the market calendar.
 - [ ] Stats show hit rates overall and by symbol, timeframe and sector, with recent alerts and journal context.
 - [ ] Historical candle backtests of my levels show the period, timeframe, assumptions and outcomes.
 - [ ] Mock and Angel One providers are switchable by env; live OI and expiry data show freshness.
 - [ ] All `/lib/core` logic is unit-tested and `npm test` is green.
 - [ ] Installable offline PWA, dark mode and keyboard shortcuts work on supported devices.
-- [ ] Full data export includes levels, settings, boards, alerts, outcomes, journal, templates and backtest results. Account deletion removes all user data, subscriptions and associated worker state.
+- [ ] Full data export includes levels, settings, boards, alert events, outcomes, journal, templates and backtest results. Account deletion removes all user data and associated worker state.
 - [ ] README, ARCHITECTURE.md, Mermaid diagrams and screenshots are current.
 - [ ] Vercel demo works with MockProvider and no broker secrets; all recurring services cost ₹0.
 - [ ] GitHub Actions PR CI and a scheduled workflow are green.
