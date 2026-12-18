@@ -1,44 +1,212 @@
 'use client'
 
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import Link from 'next/link'
-import { useMemo, useState } from 'react'
-import { acceptQuote } from '../../lib/core'
+import { acceptQuote, positive } from '../../lib/core'
 import { toCoreQuote } from '../../lib/providers/types'
-import { boardDefaults, referenceLines, type Frame } from '../../lib/workspace/board'
+import { referenceLines, type ChartOverlays, type Frame, type ReferenceLine } from '../../lib/workspace/board'
 import { timeframes, type Instrument, type SavedLevel } from '../../lib/workspace/model'
-import { ExpiryBadge, formatPrice } from '../market-format'
-import { OverlayControls } from './watch-board'
+import { ExpiryBadge, formatChange, formatPrice, marketTone } from '../market-format'
+import { LevelEditor } from '../level-editor'
 import { CandleChart } from './chart'
 import { useChartData } from './use-chart-data'
+import type { ChartPoint } from './chart-gestures'
+import { ChartLevelPanel, type ChartLevelActions } from './chart-level-panel'
+import { ChartReferencePanel, referenceTime } from './chart-reference-panel'
 
-export function FullChart({ instrument, levels, frame, demo }: {
+const mobileQuery = '(max-width: 767px)'
+function subscribe(listener: () => void) {
+  const query = matchMedia(mobileQuery)
+  query.addEventListener('change', listener)
+  return () => query.removeEventListener('change', listener)
+}
+const isMobile = () => matchMedia(mobileQuery).matches
+const desktop = () => false
+
+type Draft = { level: SavedLevel; position?: ChartPoint }
+function newLevel(symbol: string, timeframe: Frame, price: number, kind: 'support' | 'resistance', label: string): SavedLevel {
+  return { id: crypto.randomUUID(), symbol, timeframe, kind, label, low: price, high: price, active: true, revision: 1, notes: '', tags: [] }
+}
+
+export function FullChart({ instrument, levels, frame, demo, ...actions }: ChartLevelActions & {
   instrument: Instrument; levels: SavedLevel[]; frame: Frame; demo: boolean
 }) {
   const [timeframe, setTimeframe] = useState(frame)
-  const [overlays, setOverlays] = useState(boardDefaults.overlays)
+  const [overlays, setOverlays] = useState<ChartOverlays>({ previousDay: true, periods: false, pivots: false, oi: false })
+  const [hidden, setHidden] = useState<string[]>([])
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [drawing, setDrawing] = useState(false)
+  const [anchor, setAnchor] = useState<ChartPoint | null>(null)
+  const [prompt, setPrompt] = useState('')
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [panel, setPanel] = useState<'levels' | 'references'>('levels')
+  const sheet = useRef<HTMLDialogElement>(null)
+  const popup = useRef<HTMLDivElement>(null)
+  const mobile = useSyncExternalStore(subscribe, isMobile, desktop)
   const { symbol } = instrument
-  const { market, now, error, oi, oiError } = useChartData(demo, [symbol], timeframe, overlays, true)
+  const { market, now, error, oi, oiError } = useChartData(demo, [symbol], timeframe, {
+    ...overlays, previousDay: true,
+  }, true)
   const lines = useMemo(() => referenceLines(market?.candles[symbol + ':1D'] ?? [], now, overlays, oi[symbol]),
     [market, now, overlays, oi, symbol])
+  const displayed = useMemo(() => lines.filter(line => !hidden.includes(line.label)), [lines, hidden])
   const bars = market?.candles[symbol + ':' + timeframe]
   const recent = useMemo(() => bars?.slice(-180), [bars])
-  const active = useMemo(() => levels.filter(level => level.active && level.symbol === symbol), [levels, symbol])
+  const saved = useMemo(() => levels.filter(level => level.symbol === symbol), [levels, symbol])
+  const active = useMemo(() => saved.filter(level => level.active), [saved])
   const quote = market?.quotes[symbol]
-  const price = acceptQuote(quote ? toCoreQuote(quote) : null, now)?.price
+  const accepted = acceptQuote(quote ? toCoreQuote(quote) : null, now)
+  const price = accepted?.price
+  const at = accepted?.at ?? now
+  const lastKnown = price ?? bars?.at(-1)?.close
+  const previous = quote?.previousClose
+  const change = price !== undefined && previous !== undefined && positive(previous) ? (price / previous - 1) * 100 : undefined
   const expiry = market?.expiry[symbol]
   const prefix = demo ? '/demo' : ''
-  return <section className="stack">
-    <div className="page-head"><div><Link href={prefix + '/board'}>Watch Board</Link><h1>{symbol}</h1><p>{instrument.name} · {instrument.sector}</p></div>
-      <div className="chart-head-price"><strong>{formatPrice(price)}</strong><small>Lot {instrument.lot}</small>{expiry && <ExpiryBadge date={expiry} />}</div></div>
-    <div className="panel actions board-controls"><label>Chart timeframe
-      <select value={timeframe} onChange={e => setTimeframe(e.target.value as Frame)}>{timeframes.map(tf => <option key={tf}>{tf}</option>)}</select>
-    </label><OverlayControls overlays={overlays} onChange={setOverlays} />
-      <Link className="button" href={prefix + '/levels'}>Manage levels</Link></div>
+  const { busy, persist, run } = actions
+
+  function cancel() {
+    setDraft(null)
+    setDrawing(false)
+    setAnchor(null)
+    setPrompt('')
+  }
+
+  function switchFrame(next: Frame) {
+    cancel()
+    setTimeframe(next)
+  }
+
+  function start(kind: 'support' | 'resistance') {
+    if (busy || lastKnown === undefined) return
+    cancel()
+    setDraft({ level: newLevel(symbol, timeframe, lastKnown, kind, kind === 'support' ? 'S1' : 'R1') })
+  }
+
+  function pick(position: ChartPoint) {
+    if (drawing) {
+      if (!anchor) {
+        setAnchor(position)
+        setPrompt('Click a different candle for the second anchor.')
+        return
+      }
+      if (anchor.at === position.at) {
+        setPrompt('Choose a different candle for the second anchor.')
+        return
+      }
+      const base = newLevel(symbol, timeframe, position.price, 'support', 'Trendline')
+      cancel()
+      setDraft({ position, level: {
+        ...base, kind: 'trendline', trend_role: 'support',
+        t1: anchor.at, p1: anchor.price, t2: position.at, p2: position.price,
+      } })
+      return
+    }
+    const kind = lastKnown === undefined || position.price <= lastKnown ? 'support' : 'resistance'
+    setDraft({ position, level: newLevel(symbol, timeframe, position.price, kind, kind === 'support' ? 'S1' : 'R1') })
+  }
+
+  function adopt(line: ReferenceLine) {
+    const kind = line.role ?? (lastKnown !== undefined && line.price > lastKnown ? 'resistance' : 'support')
+    const snapshot = oi[symbol]
+    const source = line.kind === 'oi' && snapshot?.status === 'ok'
+      ? 'Provider OI · ' + referenceTime(snapshot.capturedAt) + ' · Expiry ' + snapshot.expiry
+      : 'Daily candles · ' + referenceTime(now)
+    sheet.current?.close()
+    cancel()
+    setDraft({ level: { ...newLevel(symbol, timeframe, line.price, kind, line.label + ' reference'),
+      notes: 'Adopted ' + line.label + ' · ' + source } })
+  }
+
+  useEffect(() => {
+    if (draft) popup.current?.querySelector<HTMLElement>('input:not([type=hidden]),select')?.focus()
+  }, [draft])
+
+  useEffect(() => {
+    function shortcut(event: KeyboardEvent) {
+      if (event.defaultPrevented) return
+      if (event.key === 'Escape') { cancel(); return }
+      if (mobile || event.altKey || event.ctrlKey || event.metaKey || event.repeat ||
+        document.querySelector('dialog[open]') || (event.target instanceof HTMLElement &&
+          (event.target.isContentEditable || event.target.closest('input,select,textarea')))) return
+      const index = Number(event.key) - 1
+      if (/^[1-5]$/.test(event.key)) { event.preventDefault(); switchFrame(timeframes[index]) }
+      if (event.key.toLowerCase() === 's') { event.preventDefault(); start('support') }
+      if (event.key.toLowerCase() === 'r') { event.preventDefault(); start('resistance') }
+    }
+    window.addEventListener('keydown', shortcut)
+    return () => window.removeEventListener('keydown', shortcut)
+  })
+
+  const management = <div className="chart-panel-content">
+    <div className="chart-panel-tabs" role="group" aria-label="Chart panels">
+      <button type="button" aria-pressed={panel === 'levels'} onClick={() => setPanel('levels')}>My levels <span>{saved.length}</span></button>
+      <button type="button" aria-pressed={panel === 'references'} onClick={() => setPanel('references')}>References</button>
+    </div>
+    {panel === 'levels' ? <ChartLevelPanel {...actions} levels={saved} active={active} at={at} price={price} /> :
+      <ChartReferencePanel {...{ lines, overlays, setOverlays, hidden, now, oiError, adopt, busy }} oi={oi[symbol]}
+        toggle={label => setHidden(hidden.includes(label) ? hidden.filter(item => item !== label) : [...hidden, label])} />}
+  </div>
+
+  return <section className="stock-chart">
+    <header className="stock-chart-header">
+      <div>
+        <Link className="chart-board-link" href={prefix + '/board'}>← Watch Board</Link>
+        <div className="stock-identity">
+          <span className={'symbol-avatar avatar-' + (symbol.charCodeAt(0) % 3)} aria-hidden="true">{symbol.slice(0, 2)}</span>
+          <div><h1>{symbol}</h1><p>{instrument.name}</p></div>
+        </div>
+      </div>
+      <div className="stock-quote">
+        <div><strong>{formatPrice(price)}</strong>
+          {change !== undefined && <span className={'market-' + marketTone(change)}>{formatChange(change)}</span>}</div>
+        <small>{instrument.sector} · Lot {instrument.lot}{expiry && <> · Expiry <ExpiryBadge date={expiry} /></>}</small>
+      </div>
+    </header>
     {error && <p role="status">Market data is unavailable.</p>}
-    <div className="full-chart panel"><CandleChart symbol={symbol} bars={recent} levels={active} lines={lines} full /></div>
-    {overlays.oi && (!oi[symbol] || oi[symbol].status !== 'ok') &&
-      <p role="status">{oiError || oi[symbol] ? 'Option OI is unavailable for this expiry.' : 'Loading OI…'}</p>}
-    {lines.length > 0 && <div className="panel actions" aria-label="Current reference levels">
-      {lines.map(line => <span className="chip" key={line.label}>{line.label} {formatPrice(line.price)}</span>)}</div>}
+    <div className="stock-chart-grid">
+      <div className="stock-plot-card">
+        <div className="stock-plot-toolbar">
+          <div className="chart-timeframes" role="group" aria-label="Chart timeframe">
+            {timeframes.map((tf, index) => <button key={tf} type="button" aria-pressed={timeframe === tf}
+              aria-keyshortcuts={String(index + 1)} onClick={() => switchFrame(tf)}>{tf}</button>)}
+          </div>
+          <div className="actions">
+            <button type="button" disabled={busy || !recent?.length} aria-pressed={drawing} onClick={() => {
+              cancel()
+              if (!drawing) { setDrawing(true); setPrompt('Click the chart for the first anchor.') }
+            }}>Draw trendline</button>
+            <button className="primary" type="button" aria-keyshortcuts="S R" disabled={busy || lastKnown === undefined}
+              onClick={() => start('support')}>Add level</button>
+            {mobile && <button type="button" aria-haspopup="dialog" onClick={() => {
+              cancel()
+              sheet.current?.showModal()
+              setSheetOpen(true)
+            }}>My levels</button>}
+          </div>
+        </div>
+        <div className="stock-plot">
+          <CandleChart symbol={symbol} bars={recent} levels={active} lines={displayed} anchor={anchor} full
+            interaction={{ enabled: !busy && !draft && !sheetOpen, drawing, pick,
+              move: level => { void run(() => persist([level])) } }} />
+          {draft && <div className="chart-add-popover" role="dialog" aria-label="Add level" ref={popup}
+            style={draft.position ? { '--point-x': draft.position.x + 'px', '--point-y': draft.position.y + 'px' } as CSSProperties : undefined}>
+            <LevelEditor key={draft.level.id} catalog={actions.catalog} draft={draft.level} busy={busy} compact
+              cancel={cancel} save={async level => { if (await run(() => persist([level]))) cancel() }} />
+          </div>}
+        </div>
+        <div className="stock-plot-foot"><span>Volume</span>
+          {prompt ? <span role="status">{prompt} <button type="button" onClick={cancel}>Cancel</button></span> :
+            <span className="chart-desktop-hint">Click to add · Drag to move · S / R to add · 1–5 for timeframe</span>}</div>
+      </div>
+      {mobile ? <dialog className="chart-level-sheet filter-drawer" ref={sheet} aria-label="Chart levels" onClose={() => setSheetOpen(false)} onClick={event => {
+        if (event.target === sheet.current) sheet.current?.close()
+      }}>
+        <div className="chart-sheet-body">
+          <div className="page-head"><h2>{symbol} levels</h2><form method="dialog"><button>Done</button></form></div>
+          {management}
+        </div>
+      </dialog> : <aside className="stock-side-panel" aria-label="Chart levels">{management}</aside>}
+    </div>
   </section>
 }

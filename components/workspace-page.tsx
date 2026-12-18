@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation'
 import { authConfig, serverSupabase } from '../lib/db/server'
-import { fromRow, type LevelRow, type WorkspaceData } from '../lib/db/levels'
+import { fromRow, type JournalEntry, type LevelRow, type WorkspaceData } from '../lib/db/levels'
 import { instruments, sampleLevels } from '../lib/workspace/server'
 import { workspaceActivity, type Activity } from '../lib/workspace/activity'
 import { Workspace } from './workspace'
@@ -12,6 +12,7 @@ export async function WorkspacePage({ demo, screen, add, symbol, timeframe }: {
 }) {
   const initial: WorkspaceData = { levels: [], templates: [], distanceMode: 'percent', approachPct: 0.5 }
   const config = demo ? null : authConfig()
+  let journalUnavailable = false
   let activity: Activity | undefined
   let userId: string | undefined
   let boards: Board[] = demo ? demoBoards : []
@@ -27,23 +28,27 @@ export async function WorkspacePage({ demo, screen, add, symbol, timeframe }: {
     const { data: auth } = await supabase.auth.getUser()
     if (!auth.user) redirect('/login')
     userId = auth.user.id
-    const [levels, templates, settings, savedBoards, summary] = await Promise.all([
+    const [levels, templates, settings, savedBoards, summary, journal] = await Promise.all([
       supabase.from('levels').select('*').order('created_at'),
       supabase.from('level_templates').select('id,name,levels').order('name'),
       supabase.from('user_settings').select('distance_mode,approach_pct').maybeSingle(),
       screen === 'board' ? supabase.from('boards').select('id,name,filters,layout').order('name') : null,
       screen === 'dashboard' ? workspaceActivity(supabase) : undefined,
+      screen === 'chart' || screen === 'levels' ? supabase.from('journal_entries')
+        .select('id,level_id,note,created_at').order('created_at', { ascending: false }) : null,
     ])
     if (levels.error || templates.error || settings.error || savedBoards?.error) {
       return <main className="landing"><div className="panel">Could not load your workspace. Reload to retry.</div></main>
     }
     initial.levels = (levels.data as LevelRow[]).map(fromRow)
     initial.templates = templates.data
+    journalUnavailable = !!journal?.error
+    initial.journal = (journal?.data ?? []) as JournalEntry[]
     initial.distanceMode = settings.data?.distance_mode === 'atr' ? 'atr' : 'percent'
     initial.approachPct = settings.data?.approach_pct ?? 0.5
     activity = summary
     boards = (savedBoards?.data ?? []).map(row => ({ ...row, filters: readFilters(row.filters), layout: row.layout ?? {} }))
   }
   return <Workspace key={screen + ':' + (symbol ?? '')}
-    {...{ initial, screen, demo, config, userId, add, boards, instrument, frame, activity }} catalog={instruments} />
+    {...{ initial, screen, demo, config, userId, add, boards, instrument, frame, activity, journalUnavailable }} catalog={instruments} />
 }

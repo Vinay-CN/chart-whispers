@@ -3,12 +3,14 @@
 import { useState } from 'react'
 import { exportLevels, importLevels } from '../lib/workspace/csv'
 import { timeframeLabel, timeframes, type Instrument, type SavedLevel, type Template } from '../lib/workspace/model'
+import { LevelJournal, type LevelJournalData } from './level-journal'
 import { LevelEditor } from './level-editor'
 import { SymbolPicker } from './symbol-picker'
 
-export function Levels({ levels, templates, catalog, add, busy, persist, remove, saveTemplate, run }: {
+export function Levels({ levels, templates, catalog, add, busy, persist, remove, saveTemplate, run, journal }: {
   levels: SavedLevel[]; templates: Template[]; catalog: Instrument[]; add: boolean; busy: boolean
   persist: (levels: SavedLevel[]) => Promise<void>; remove: (id: string) => Promise<void>
+  journal: LevelJournalData
   saveTemplate: (template: Template) => Promise<void>; run: (action: () => Promise<void>) => Promise<boolean>
 }) {
   const [editing, setEditing] = useState<SavedLevel | 'new' | null>(add ? 'new' : null)
@@ -104,6 +106,7 @@ export function Levels({ levels, templates, catalog, add, busy, persist, remove,
           if (window.confirm('Delete ' + level.symbol + ' ' + level.label + '?')) void run(() => remove(level.id))
         }}>Delete</button>
       </div>
+      <LevelJournal levelId={level.id} {...{ journal, busy, run }} />
     </article>)}</div>
   </section>
 }

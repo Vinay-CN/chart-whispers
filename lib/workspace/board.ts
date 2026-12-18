@@ -1,5 +1,5 @@
 import type { Layout, LayoutItem } from 'react-grid-layout'
-import { references } from '../core'
+import { positive, references } from '../core'
 import type { Candle } from '../providers/types'
 import { timeframes } from './model'
 import { defaultFilters, statuses, type ScanFilters } from './scan'
@@ -8,6 +8,7 @@ export const presets = { '2x2': 2, '3x3': 3, '4x4': 4, free: 4 } as const
 export const chartLimit = 16
 export type Preset = keyof typeof presets
 export type Frame = typeof timeframes[number]
+export type ChartOverlays = Overlays & { periods?: boolean }
 export type Overlays = { previousDay: boolean; pivots: boolean; oi: boolean }
 export type BoardFilters = ScanFilters & { timeframe: Frame; group: boolean; preset: Preset; overlays: Overlays }
 export type BoardLayouts = Record<string, Layout>
@@ -69,21 +70,38 @@ export function layoutFor(symbols: string[], preset: Preset, saved?: Layout): La
   return items.map(({ i, x, y, w, h }) => ({ i, x, y, w, h, minW: 3, minH: 3, maxH: 24 }))
 }
 
-export function referenceLines(daily: readonly Candle[], now: number, overlays: Overlays, oi?: OiResult) {
-  const lines: { label: string; price: number; kind: 'day' | 'pivot' | 'oi' }[] = []
-  const ref = (overlays.previousDay || overlays.pivots) && references(daily, now)
+export type ReferenceLine = {
+  label: string
+  price: number
+  kind: 'day' | 'period' | 'pivot' | 'oi'
+  role?: 'support' | 'resistance'
+}
+
+export function referenceLines(daily: readonly Candle[], now: number, overlays: ChartOverlays, oi?: OiResult) {
+  const lines: ReferenceLine[] = []
+  const ref = (overlays.previousDay || overlays.periods || overlays.pivots) && now > 0 && references(daily, now)
   if (ref && overlays.previousDay && ref.previousDay) {
-    lines.push({ label: 'PDH', price: ref.previousDay.high, kind: 'day' }, { label: 'PDL', price: ref.previousDay.low, kind: 'day' })
+    lines.push({ label: 'PDH', price: ref.previousDay.high, kind: 'day', role: 'resistance' },
+      { label: 'PDL', price: ref.previousDay.low, kind: 'day', role: 'support' })
+  }
+  if (ref && overlays.periods) {
+    if (ref.previousWeek) lines.push(
+      { label: 'Weekly high', price: ref.previousWeek.high, kind: 'period', role: 'resistance' },
+      { label: 'Weekly low', price: ref.previousWeek.low, kind: 'period', role: 'support' })
+    if (ref.previousMonth) lines.push(
+      { label: 'Monthly high', price: ref.previousMonth.high, kind: 'period', role: 'resistance' },
+      { label: 'Monthly low', price: ref.previousMonth.low, kind: 'period', role: 'support' })
   }
   if (ref && overlays.pivots && ref.pivots && ref.cpr) {
     for (const [label, price] of Object.entries(ref.pivots)) lines.push({
       label: label === 'pivot' ? 'Pivot' : label.toUpperCase(), price, kind: 'pivot',
+      role: label.startsWith('s') ? 'support' : label.startsWith('r') ? 'resistance' : undefined,
     })
     lines.push({ label: 'CPR low', price: ref.cpr.bottom, kind: 'pivot' }, { label: 'CPR high', price: ref.cpr.top, kind: 'pivot' })
   }
   if (overlays.oi && oi?.status === 'ok') {
-    if (oi.call !== null) lines.push({ label: 'Call OI', price: oi.call, kind: 'oi' })
-    if (oi.put !== null) lines.push({ label: 'Put OI', price: oi.put, kind: 'oi' })
+    if (oi.call !== null) lines.push({ label: 'Call OI', price: oi.call, kind: 'oi', role: 'resistance' })
+    if (oi.put !== null) lines.push({ label: 'Put OI', price: oi.put, kind: 'oi', role: 'support' })
   }
-  return lines
+  return lines.filter(line => positive(line.price))
 }

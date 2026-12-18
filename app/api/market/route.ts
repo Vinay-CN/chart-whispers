@@ -9,7 +9,7 @@ export const runtime = 'nodejs'
 
 const catalog = new Set(instruments.map(row => row.symbol))
 type Frame = typeof timeframes[number]
-const historyDays: Record<Frame, number> = { '5m': 8, '15m': 8, '1h': 12, '1D': 36, '1W': 140 }
+const historyDays: Record<Frame, number> = { '5m': 8, '15m': 8, '1h': 12, '1D': 70, '1W': 140 }
 const history = new Map<string, { expires: number; bars: Candle[] }>()
 const demoHistory = new Map<string, Candle[]>()
 let queuedHistory: Promise<void> | undefined

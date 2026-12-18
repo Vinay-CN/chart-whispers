@@ -1,0 +1,97 @@
+
+.stock-chart { display: grid; gap: 20px; }
+.stock-chart-header { display: flex; justify-content: space-between; align-items: end; gap: 18px; }
+.chart-board-link { display: inline-block; color: var(--up-ink); font-size: 12px; font-weight: 600; margin-bottom: 12px; }
+.stock-identity { display: flex; align-items: center; gap: 13px; }
+.stock-identity .symbol-avatar { width: 47px; height: 47px; font-size: 17px; }
+.stock-identity h1 { font-size: 30px; }
+.stock-identity p { color: var(--muted); font-size: 13px; }
+.stock-quote { text-align: right; flex: 0 0 auto; }
+.stock-quote > div { display: flex; align-items: baseline; gap: 10px; justify-content: end; }
+.stock-quote strong { font-size: 30px; line-height: 1.15; letter-spacing: -.03em; }
+.stock-quote span { font-size: 13px; font-weight: 650; }
+.stock-quote small { margin-top: 4px; }
+.stock-quote time { font-size: inherit; }
+.stock-chart-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(290px, 330px); gap: 20px; align-items: start; }
+.stock-plot-card, .stock-side-panel {
+  min-width: 0; border: 1px solid var(--line); background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+}
+.stock-plot-toolbar {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px 16px;
+  padding: 4px 14px 0; border-bottom: 1px solid var(--divider);
+}
+.stock-plot-toolbar > .actions { padding-bottom: 4px; }
+.stock-plot-toolbar > .actions button, .stock-plot-foot button { min-height: 30px; font-size: 12px; padding: 4px 8px; }
+.chart-timeframes, .chart-panel-tabs { display: flex; align-items: center; gap: 16px; }
+.stock-chart :is(.chart-timeframes, .chart-panel-tabs) button {
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+  background: transparent; color: var(--muted); min-height: 44px; padding: 6px 0; font-size: 13px;
+}
+.stock-chart :is(.chart-timeframes, .chart-panel-tabs) button[aria-pressed=true] { color: var(--up-ink); border-color: var(--accent); }
+.stock-plot { height: clamp(410px, 64dvh, 720px); position: relative; padding: 8px 8px 0; display: flex; }
+.stock-plot [data-chart-plot] canvas { cursor: inherit; touch-action: none; }
+.stock-plot-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 14px;
+  border-top: 1px solid var(--divider); color: var(--muted); font-size: 11px; min-height: 40px;
+}
+.chart-add-popover {
+  position: absolute; z-index: 4; width: min(320px, calc(100% - 16px));
+  left: clamp(8px, var(--point-x, 24px), calc(100% - 328px));
+  top: clamp(10px, var(--point-y, 20px), calc(100% - 335px));
+}
+.stock-chart .chart-add-popover form { background: var(--card); box-shadow: var(--shadow); padding: 12px; max-height: min(410px, 58dvh); overflow: auto; gap: 10px; }
+.chart-add-popover .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.chart-add-popover label { font-size: 12px; }
+.chart-panel-content { padding-inline: 14px; }
+.chart-panel-tabs { border-bottom: 1px solid var(--divider); }
+.chart-panel-tabs span { color: var(--muted); font-size: 11px; margin-left: 2px; }
+.chart-my-levels > .level-ladder { margin-block: 13px; }
+.chart-my-levels > p, .chart-reference-panel { margin-block: 12px; }
+.chart-level-list { padding: 0; margin: 0; list-style: none; }
+.chart-level-list > li { padding: 11px 0; border-top: 1px solid var(--divider); }
+.chart-level-list > li:first-child { border-top: 0; }
+.chart-level-name { display: grid; align-items: center; grid-template-columns: max-content minmax(0, 1fr) auto; gap: 8px; }
+.chart-level-name strong { overflow-wrap: anywhere; font-size: 14px; }
+.chart-level-name strong:first-child { max-width: 9ch; }
+.chart-level-inactive .chart-level-name { opacity: .6; }
+.chart-level-name .chip { font-size: 11px; }
+.chart-level-list li > .actions { gap: 5px; margin-top: 7px; }
+.chart-level-list li button, .chart-reference-group button, .level-journal button {
+  min-height: 27px; font-size: 11px; padding: 3px 6px;
+}
+.chart-level-list .check { font-size: 11px; font-weight: 600; }
+.chart-level-note { margin-top: 5px; color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.level-journal { margin-top: 7px; color: var(--muted); font-size: 12px; }
+.level-journal summary { cursor: pointer; font-size: 12px; font-weight: 600; }
+.level-journal ul { list-style: none; padding: 0; margin: 8px 0; }
+.level-journal li { padding: 7px 0; border-bottom: 1px solid var(--divider); }
+.level-journal time { font-size: 11px; }
+.level-journal p { white-space: pre-wrap; overflow-wrap: anywhere; margin: 3px 0 6px; }
+.level-journal form { margin-top: 7px; gap: 7px; }
+.chart-reference-group { border: 1px solid var(--line); border-radius: 10px; padding: 8px; margin-top: 10px; min-width: 0; }
+.chart-reference-group legend { padding-inline: 4px; font-size: 12px; font-weight: 700; }
+.chart-reference-group .check { font-size: 12px; }
+.chart-reference-group small { margin-top: 6px; }
+.chart-reference-line { padding: 7px 0 2px; border-top: 1px solid var(--divider); margin-top: 7px; font-size: 12px; }
+.chart-reference-line button { margin-top: 3px; }
+
+@media (max-width: 767px) {
+  .stock-chart { gap: 12px; }
+  .stock-chart-header { display: grid; grid-template-columns: minmax(0, 1fr) minmax(122px, .85fr); align-items: end; gap: 10px; }
+  .stock-identity { gap: 7px; }
+  .stock-identity > div { min-width: 0; }
+  .stock-identity h1 { font-size: clamp(16px, 5vw, 23px); overflow-wrap: anywhere; }
+  .stock-identity .symbol-avatar { width: 33px; height: 33px; font-size: 12px; }
+  .stock-identity p { font-size: 11px; }
+  .stock-quote { flex: 0 1 auto; }
+  .stock-quote > div { gap: 3px; flex-wrap: wrap; }
+  .stock-quote strong { font-size: 21px; }
+  .stock-quote span, .stock-quote small { font-size: 10px; }
+  .stock-chart-grid { display: block; }
+  .stock-plot-toolbar { padding-inline: 9px; }
+  .stock-plot-toolbar .chart-timeframes { gap: 15px; }
+  .stock-plot { height: clamp(315px, 42dvh, 430px); padding-inline: 3px; }
+  .chart-desktop-hint { display: none; }
+  .chart-sheet-body { padding: 12px 12px max(2rem, env(safe-area-inset-bottom)); }
+  .chart-sheet-body .chart-panel-content { padding-inline: 0; }
+}

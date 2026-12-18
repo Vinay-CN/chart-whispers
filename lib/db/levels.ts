@@ -29,4 +29,5 @@ export function toRow(level: SavedLevel, userId: string) {
   }
 }
 
-export type WorkspaceData = { levels: SavedLevel[]; templates: Template[]; distanceMode: 'percent' | 'atr'; approachPct: number }
+export type JournalEntry = { id: string; level_id: string; note: string; created_at: string }
+export type WorkspaceData = { journal?: JournalEntry[]; levels: SavedLevel[]; templates: Template[]; distanceMode: 'percent' | 'atr'; approachPct: number }

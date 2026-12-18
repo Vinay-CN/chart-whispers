@@ -51,7 +51,15 @@ The board paginates before opening any charts. The 2 × 2 and 3 × 3 presets sho
 
 Saved boards store filters and chart coordinates in the existing RLS-protected `boards` table. A browser draft retains in-progress rearrangements across reloads. Saving makes a named snapshot available to signed-in devices. Demo named boards and drafts both use local storage. A layout belongs to its preset and visible symbol group, so filtering to a different set does not erase the original arrangement.
 
-The board draws recent candle closes as an area chart. It scales to include active levels, shades zones and labels levels along the right edge. The full chart keeps zoomable candlesticks and solid level lines. Both chart views use dashed reference overlays. Daily history feeds the core PDH, PDL, Classic pivots and CPR calculations. The optional OI channel derives levels from expiry-matched provider snapshots. When the broker cannot supply a chain, the card shows unavailable or unsupported.
+The board draws recent candle closes as an area chart. It scales to include active levels, shades zones and labels levels along the right edge. The optional OI channel derives levels from expiry-matched provider snapshots. When the broker cannot supply a chain, the card shows unavailable or unsupported.
+
+## Full symbol chart
+
+The full chart combines zoomable candles, a volume pane, and the same level ladder as the Dashboard. It requests one chart timeframe and daily history for reference levels. The daily lookback covers the full previous calendar month. Core functions supply projected trendline values and the previous day, week and month levels, pivots and CPR. Current-expiry OI uses the same snapshot endpoint as the Watch Board.
+
+The chart converts pointer coordinates to prices and candle times through Lightweight Charts. A click opens the shared editor. Drawing a trendline records two distinct candle anchors, and dragging translates the full point, zone or trendline in price. Saving uses the workspace's existing persistence layer and D2 revision checks. Adopting a reference opens the same editor with its price and provenance. Changing reference visibility only changes the chart.
+
+Chart and Levels share the journal editor. Signed-in notes use the existing RLS-protected `journal_entries` table, with ownership tied to the parent level. Demo levels and notes use browser storage. The chart's side panel becomes a bottom sheet on mobile.
 
 ## Workspace entry and demo prices
 
