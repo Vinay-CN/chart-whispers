@@ -10,7 +10,7 @@ import {
   boardDefaults, chartLimit, layoutKey, presets, readFilters, referenceLines,
   type Board, type BoardFilters, type BoardLayouts, type Frame, type Preset, type Overlays, type OiResult,
 } from '../../lib/workspace/board'
-import { ScanFilters } from '../scan-filters'
+import { ActiveFilters, FilterDrawer } from '../filter-drawer'
 import { ExpiryBadge, formatDistance, formatPrice } from '../market-format'
 import { useMarket } from '../use-market'
 import { BoardGrid } from './board-grid'
@@ -45,24 +45,25 @@ function groupRows(rows: ScanRow[], group: boolean) {
   return map
 }
 
-function SectorHeatmap({ rows, catalog, selected, onSector }: {
-  rows: ScanRow[]; catalog: Instrument[]; selected: string[]; onSector: (sector: string) => void
+function SectorHeatmap({ rows, selected, onSector }: {
+  rows: ScanRow[]; selected: string[]; onSector: (sector: string) => void
 }) {
   const active = groupRows(rows, true)
-  const sectors = [...new Set(catalog.map(row => row.sector))].map(sector => {
-    const group = active.get(sector) ?? []
+  const sectors = [...active].map(([sector, group]) => {
     const near = group.filter(row => row.result.filters.near_support || row.result.filters.near_resistance || row.result.filters.in_zone).length
     return { sector, near, active: group.length }
   }).sort((a, b) => b.near - a.near || b.active - a.active || a.sector.localeCompare(b.sector))
-  return <section className="panel heatmap" aria-label="Sector proximity heatmap">
-    <div className="page-head"><h2>Sector proximity</h2><small>Near levels / matching symbols</small></div>
+  if (!sectors.length) return null
+  return <details className="panel heatmap" aria-label="Sector proximity heatmap">
+    <summary>Sector proximity</summary>
+    <small>Near levels / matching symbols</small>
     <div className="heat-tiles">{sectors.map(({ sector, near, active }) => <button key={sector}
       className="heat-tile" aria-pressed={selected.includes(sector)}
       style={{ '--heat': (active ? 10 + 45 * near / active : 0) + '%' } as React.CSSProperties}
       onClick={() => onSector(sector)}>
       <span>{sector}</span><strong>{near}/{active}</strong>
     </button>)}</div>
-  </section>
+  </details>
 }
 
 export function OverlayControls({ overlays, onChange }: { overlays: Overlays; onChange: (value: Overlays) => void }) {
@@ -80,7 +81,6 @@ function Tile({ row, demo, filters, bars, daily, now, oi, oiError }: {
 }) {
   const lines = useMemo(() => referenceLines(daily ?? [], now, filters.overlays, oi), [daily, now, filters.overlays, oi])
   const recent = useMemo(() => bars?.slice(-64), [bars])
-  const near = row.result.approaching
   const distance = formatDistance(row.distance, filters.mode)
   const url = (demo ? '/demo' : '') + '/chart/' + encodeURIComponent(row.symbol) + '?timeframe=' + filters.timeframe
   return <article className="board-tile panel" data-testid="watch-chart" data-symbol={row.symbol}>
@@ -90,7 +90,7 @@ function Tile({ row, demo, filters, bars, daily, now, oi, oiError }: {
           <span className="tile-ltp">{formatPrice(row.price)}</span></div>
         <div className="tile-meta">
           <span title={row.level ? row.level.label + ' · ' + row.level.kind : undefined}>{row.level ? row.level.label + ' · ' + row.level.kind : 'No current distance'}</span>
-          <span className={'chip ' + (near ? 'signal' : '')}>{distance}</span>
+          <span className={'chip distance-pill market-' + row.side}>{distance}</span>
           <span>Lot {row.lot}</span>{row.expiry && <ExpiryBadge date={row.expiry} />}
         </div>
       </Link>
@@ -118,6 +118,7 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
   const [page, setPage] = useState(0)
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
+  const saveDialog = useRef<HTMLDialogElement>(null)
   const { market, now, error } = useMarket(demo, levelSeries(levels))
   const rows = useMemo(() => scanRows(levels, catalog, market, now, filters.mode, threshold),
     [levels, catalog, market, now, filters.mode, threshold])
@@ -175,6 +176,7 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
       write({ boards: [...latest.boards.filter(other => other.id !== board.id), board].sort((a, b) => a.name.localeCompare(b.name)),
         draft: { ...latest.draft, active: board.id, name } })
       setMessage('Saved ' + name + '.')
+      saveDialog.current?.close()
     } catch { setMessage('Could not save the board. Try again.') }
     finally { setBusy(false) }
   }
@@ -194,40 +196,45 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
   }
 
   return <section className="stack watch-board">
-    <div className="page-head"><div><h1>Watch Board</h1><p>{visible.length} of {rows.length} symbols with active levels</p></div>
-      <Link className="button" href={(demo ? '/demo' : '') + '/levels'}>Manage levels</Link></div>
-    <form className="panel actions board-save" onSubmit={e => { e.preventDefault(); void saveBoard() }}>
-      <label>Saved boards<select value={draft.active} onChange={e => loadBoard(e.target.value)}>
-        <option value="" disabled>Load a board</option>{boards.map(board => <option value={board.id} key={board.id}>{board.name}</option>)}
-      </select></label>
-      <button type="button" disabled={!boards.some(board => board.id === draft.active)} onClick={() => loadBoard(draft.active)}>Load board</button>
-      <label>Board name<input required maxLength={80} value={draft.name} onChange={e => change({ name: e.target.value })} placeholder="Name this board" /></label>
-      <button className="primary" disabled={busy}>Save board</button>
-      {message && <small role="status">{message}</small>}
-    </form>
-    <ScanFilters value={filters} sectors={sectors} change={next => updateFilters({ ...filters, ...next })}>
-      <label>Chart timeframe<select value={filters.timeframe} onChange={e => updateFilters({ ...filters, timeframe: e.target.value as Frame })}>
-        {timeframes.map(tf => <option key={tf}>{tf}</option>)}</select></label>
-    </ScanFilters>
-    <SectorHeatmap rows={filterRows(rows, { ...filters, sectors: [] })} catalog={catalog} selected={filters.sectors} onSector={sector => updateFilters({
+    <div className="page-head"><h1>Watch Board</h1><small>{visible.length} symbols</small></div>
+    <div className="panel board-toolbar actions">
+      <FilterDrawer value={filters} sectors={sectors} change={next => updateFilters({ ...filters, ...next })}>
+        <label>Chart timeframe<select value={filters.timeframe} onChange={e => updateFilters({ ...filters, timeframe: e.target.value as Frame })}>
+          {timeframes.map(tf => <option key={tf}>{tf}</option>)}</select></label>
+        <label className="check"><input type="checkbox" checked={filters.group}
+          onChange={e => updateFilters({ ...filters, group: e.target.checked })} />Group by sector</label>
+        <OverlayControls overlays={filters.overlays} onChange={overlays => change({ filters: { ...filters, overlays } })} />
+      </FilterDrawer>
+      <select aria-label="Layout" value={filters.preset} onChange={e => updateFilters({ ...filters, preset: e.target.value as Preset })}>
+        <option value="2x2">2 × 2</option><option value="3x3">3 × 3</option><option value="4x4">4 × 4</option><option value="free">Free layout</option>
+      </select>
+      <select aria-label="Saved boards" value="" onChange={e => loadBoard(e.target.value)}>
+        <option value="" disabled>{boards.find(board => board.id === draft.active)?.name ?? 'Saved boards'}</option>
+        {boards.map(board => <option value={board.id} key={board.id}>{board.name}</option>)}
+      </select>
+      <button className="primary" onClick={() => { setMessage(''); saveDialog.current?.showModal() }}>Save board</button>
+      <ActiveFilters value={filters} change={next => updateFilters({ ...filters, ...next })} />
+      {pages > 1 && <nav className="actions board-pages" aria-label="Chart pages">
+        <button disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>
+        <span>{current + 1} / {pages}</span>
+        <button disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Next</button>
+      </nav>}
+    </div>
+    <dialog ref={saveDialog} className="save-dialog panel" aria-label="Save board">
+      <form className="stack" onSubmit={e => { e.preventDefault(); void saveBoard() }}>
+        <label>Board name<input required maxLength={80} value={draft.name} onChange={e => change({ name: e.target.value })} /></label>
+        <div className="actions"><button className="primary" disabled={busy}>Save</button>
+          <button type="button" onClick={() => saveDialog.current?.close()}>Cancel</button></div>
+        {message && <small role="status">{message}</small>}
+      </form>
+    </dialog>
+    {message && <small role="status">{message}</small>}
+    <SectorHeatmap rows={filterRows(rows, { ...filters, sectors: [] })} selected={filters.sectors} onSector={sector => updateFilters({
       ...filters, sectors: filters.sectors.length === 1 && filters.sectors[0] === sector ? [] : [sector],
     })} />
-    <div className="board-controls panel actions">
-      <label>Layout<select value={filters.preset} onChange={e => updateFilters({ ...filters, preset: e.target.value as Preset })}>
-        <option value="2x2">2 × 2</option><option value="3x3">3 × 3</option><option value="4x4">4 × 4</option><option value="free">Free layout</option>
-      </select></label>
-      <label className="check"><input type="checkbox" checked={filters.group}
-        onChange={e => updateFilters({ ...filters, group: e.target.checked })} />Group by sector</label>
-      <OverlayControls overlays={filters.overlays} onChange={overlays => change({ filters: { ...filters, overlays } })} />
-    </div>
     {rows.length > 0 && (!market || error || market.degraded) &&
       <p role="status">{error || market?.degraded ? 'Some market data is unavailable.' : 'Loading market data…'}</p>}
     {details.error && <p role="status">Chart history is unavailable. Retrying…</p>}
-    {pages > 1 && <nav className="actions board-pages" aria-label="Chart pages">
-      <button disabled={current === 0} onClick={() => setPage(current - 1)}>Previous</button>
-      <span>Page {current + 1} of {pages}</span>
-      <button disabled={current + 1 >= pages} onClick={() => setPage(current + 1)}>Next</button>
-    </nav>}
     {!visible.length && <p className="panel">{rows.length ? 'No symbols match those filters.' : 'Add active levels to populate the board.'}</p>}
     {[...groups].map(([sector, group]) => {
       const symbols = group.map(row => row.symbol)

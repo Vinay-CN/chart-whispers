@@ -1,10 +1,8 @@
 'use client'
 
 import { createBrowserClient } from '@supabase/ssr'
-import Link from 'next/link'
 import dynamic from 'next/dynamic'
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { signOut } from '../app/login/actions'
+import { useState, useSyncExternalStore } from 'react'
 import { fromRow, toRow, type LevelRow, type WorkspaceData } from '../lib/db/levels'
 import { demoRevision, normalizeLevel, type Instrument, type SavedLevel, type Template } from '../lib/workspace/model'
 import { Dashboard } from './dashboard'
@@ -34,8 +32,17 @@ const noop = () => () => {}
 function readDemo(cache: string | null, fallback: WorkspaceData): WorkspaceData {
   if (!cache) return fallback
   try {
-    const parsed = JSON.parse(cache) as WorkspaceData
-    return Array.isArray(parsed?.levels) && Array.isArray(parsed.templates) ? parsed : fallback
+    const parsed = JSON.parse(cache) as WorkspaceData & { seedVersion?: number }
+    if (!Array.isArray(parsed?.levels) || !Array.isArray(parsed.templates)) return fallback
+    if (parsed.seedVersion === 2) return parsed
+    // Refresh the old built-in anchors while keeping user-created or materially edited levels.
+    const seeds = new Map(fallback.levels.map(level => [level.id, level]))
+    return { ...parsed, levels: parsed.levels.map(level => {
+      const seed = seeds.get(level.id)
+      if (!seed || level.revision !== 1) return level
+      const { low, high, t1, t2, p1, p2, kind, trend_role } = seed
+      return { ...level, low, high, t1, t2, p1, p2, kind, trend_role }
+    }) }
   } catch {
     return fallback
   }
@@ -69,7 +76,7 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
 
   function setData(next: WorkspaceData) {
     if (demo) {
-      localStorage.setItem(storageKey, JSON.stringify(next))
+      localStorage.setItem(storageKey, JSON.stringify({ ...next, seedVersion: 2 }))
       window.dispatchEvent(new Event(storageEvent))
     } else setLive(next)
   }
@@ -119,41 +126,17 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
     })
   }
 
-  const prefix = demo ? '/demo' : ''
-  const Nav = demo ? 'a' : Link
-  return <>
-    <header className="shell-header"><div className="header-inner">
-      <Nav href={prefix + '/dashboard'} className="brand">Chart Whispers</Nav>
-      <nav aria-label="Workspace">
-        <Nav href={prefix + '/dashboard'} aria-current={screen === 'dashboard' ? 'page' : undefined}>Dashboard</Nav>
-        <Nav href={prefix + '/levels'} aria-current={screen === 'levels' ? 'page' : undefined}>Levels</Nav>
-        <Nav href={prefix + '/board'} aria-current={screen === 'board' ? 'page' : undefined}>Watch Board</Nav>
-      </nav>
-      <div className="actions"><ThemeToggle />
-        {demo ? <Link className="quiet" href="/login">Sign in</Link> : <form action={signOut}><button>Sign out</button></form>}</div>
-    </div></header>
+  return (
     <main className="shell">
-      {demo && <p className="demo-note">Demo · Simulated prices from a market-session snapshot · Changes stay in this browser</p>}
+      {demo && <p className="demo-note">Demo mode · Approximate prices</p>}
       {message && <p className="flash" role="status">{message}</p>}
       {screen === 'levels' && (ready ? <Levels {...{ catalog, persist, remove, saveTemplate, run, busy }}
         levels={data.levels} templates={data.templates} add={!!add} /> : <h1>Levels</h1>)}
       {screen === 'board' && (ready ? <WatchBoard {...{ catalog, demo, userId, database }}
         levels={data.levels} initialBoards={boards} initialMode={data.distanceMode} threshold={data.approachPct} /> : <h1>Watch Board</h1>)}
       {screen === 'chart' && instrument && <FullChart {...{ instrument, demo, frame }} levels={data.levels} />}
-      {screen === 'dashboard' && <Dashboard levels={data.levels} {...{ catalog, demo, setMode }}
+      {screen === 'dashboard' && <Dashboard levels={data.levels} {...{ catalog, demo, setMode, busy, persist, remove, run }}
         mode={data.distanceMode} threshold={data.approachPct} />}
     </main>
-  </>
-}
-
-export function ThemeToggle() {
-  useEffect(() => {
-    try { document.documentElement.dataset.theme = localStorage.getItem('chart-whispers:theme') ?? '' } catch {}
-  }, [])
-  return <button aria-label="Toggle light or dark theme" title="Toggle light or dark theme" onClick={() => {
-    const root = document.documentElement
-    const dark = root.dataset.theme === 'dark' || (!root.dataset.theme && matchMedia('(prefers-color-scheme: dark)').matches)
-    root.dataset.theme = dark ? 'light' : 'dark'
-    try { localStorage.setItem('chart-whispers:theme', root.dataset.theme) } catch {}
-  }}>Theme</button>
+  )
 }

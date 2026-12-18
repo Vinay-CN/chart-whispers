@@ -2,6 +2,7 @@ import type { Candle as CoreCandle, Quote as CoreQuote, Timeframe } from '../cor
 
 export type PriceQuote = {
   price: number
+  previousClose?: number
   timestamp: number
   quote_time_source: 'exchange' | 'fetch'
 }

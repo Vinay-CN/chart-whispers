@@ -8,7 +8,7 @@ const masterUrl = 'https://margincalculator.angelone.in/OpenAPI_File/files/OpenA
 const batchSize = 50
 const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 type Scrip = { name?: string; symbol?: string; token?: string; exch_seg?: string; instrumenttype?: string; expiry?: string; strike?: string }
-type FullQuote = { symbolToken: string; ltp: number; exchTradeTime?: string; exchFeedTime?: string; opnInterest?: number }
+type FullQuote = { symbolToken: string; ltp: number; close?: number; exchTradeTime?: string; exchFeedTime?: string; opnInterest?: number }
 type QuoteBatch = { fetched?: FullQuote[] }
 type Historical = [string, number, number, number, number, number]
 
@@ -123,7 +123,10 @@ export class AngelOneProvider implements PriceProvider {
         const timestamp = source ? brokerTimestamp(source) : fetchedAt
         if (!Number.isFinite(timestamp)) continue
         for (const symbol of byToken.get(row.symbolToken) ?? []) {
-          output.push([symbol, { price: row.ltp, timestamp, quote_time_source: source ? 'exchange' : 'fetch' }])
+          output.push([symbol, {
+            price: row.ltp, timestamp, quote_time_source: source ? 'exchange' : 'fetch',
+            ...(row.close !== undefined && positive(row.close) ? { previousClose: row.close } : {}),
+          }])
         }
       }
     }

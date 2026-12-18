@@ -52,3 +52,11 @@ The board paginates before opening any charts. The 2 × 2 and 3 × 3 presets sho
 Saved boards store filters and chart coordinates in the existing RLS-protected `boards` table. A browser draft retains in-progress rearrangements across reloads. Saving makes a named snapshot available to signed-in devices. Demo named boards and drafts both use local storage. A layout belongs to its preset and visible symbol group, so filtering to a different set does not erase the original arrangement.
 
 The chart route shares the mini chart renderer and provides a larger, zoomable view. Saved levels are solid and reference levels are dashed. Daily history feeds the core PDH, PDL, Classic pivots and CPR calculations. The optional OI channel derives levels from expiry-matched provider snapshots. When the broker cannot supply a chain, the card shows unavailable or unsupported.
+
+## Workspace entry and demo prices
+
+The home page directs an authenticated user to Dashboard and offers the public demo and email sign-in to other visitors. The shared header exposes built screens and becomes bottom navigation on phones. Alerts reads the authenticated owner's event history.
+
+`data/mock_seed_prices.csv` supplies one positive price anchor for each stock and index. Its rounded values are approximate demo data and will be replaced by a live-provider snapshot. The actual demo prices and previous closes are simulated by MockProvider. Demo levels follow that same quote series. For a price-scale check on major stocks and the index, see the [NSE quotes page](https://www.nseindia.in/?desc=Updates&symbol=RELIANCE&tstamp=130620202337) and the [Nifty 50 index page](https://niftyindices.com/indices/equity/broad-based-indices/NIFTY--50).
+
+Dashboard cards show the core-ranked nearest level and other active levels. Expanded rows use the same editor and persistence path as Levels. The daily percentage compares an accepted quote with the provider's previous close when available. Watch Board keeps layout and saved-board controls in one toolbar.

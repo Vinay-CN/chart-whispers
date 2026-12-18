@@ -1,16 +1,19 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const production = process.env.PLAYWRIGHT_PRODUCTION === '1'
+const port = process.env.PLAYWRIGHT_PORT ?? '3000'
+const baseURL = 'http://127.0.0.1:' + port
 
 export default defineConfig({
   testDir: './tests/e2e',
   use: {
-    baseURL: 'http://127.0.0.1:3000',
+    baseURL,
     ...devices['Desktop Chrome'],
   },
   webServer: {
     command: production ? 'npm start' : 'npm run dev',
-    url: 'http://127.0.0.1:3000',
+    url: baseURL,
+    env: { PORT: port },
     reuseExistingServer: !process.env.CI && !production,
   },
 })

@@ -8,6 +8,8 @@
 | 2026-12-17 | Codex desktop (IDE), CLI | GPT-6.2 Sol | Pending owner confirmation | Provider contracts, broker rate limits, and mocked session handling | Implement mock and Angel One market data providers after the core merge | All 32 Vitest tests passed. Fixtures cover the complete catalog in mock mode plus broker batching, token resolution, timestamp provenance, session expiry, candle finality and OI. Typecheck, lint and mock worker startup passed. Live broker access remains unverified. | [#6](https://github.com/Vinay-CN/chart-whispers/issues/6) · [#49](https://github.com/Vinay-CN/chart-whispers/issues/49) |
 | 2026-12-17 | Codex Cloud | GPT-6.2 Sol | Medium | Implement the defined workspace flows and verify them in the browser. | Supabase magic links, anonymous demo, Levels, Dashboard and installable PWA | 35 Vitest tests and 6 production Playwright tests passed. The browser verified the saved level's exact dashboard distance, template and CSV round trips, revision behavior, and an offline reload of the demo. Production build and lint passed. Live Supabase email delivery was not exercised. | [#4](https://github.com/Vinay-CN/chart-whispers/issues/4) · [#7](https://github.com/Vinay-CN/chart-whispers/issues/7) · [#8](https://github.com/Vinay-CN/chart-whispers/issues/8) · [#15](https://github.com/Vinay-CN/chart-whispers/issues/15) |
 | 2026-12-17 | Codex Cloud | GPT-6.2 Sol | High | Shared scan semantics, chart rendering, and persistent drag and resize interactions needed coordinated verification. | Build the Watch Board, chart links, sector heatmap, and saved boards from merged main. | 38 Vitest and 8 production Playwright tests passed. Near-support results matched Dashboard. Drag, resize, reload, named restore, and mobile pagination passed. Index filtering took 45 ms with 16 mounted demo charts in headless Chromium on ARM64 macOS. Build, typecheck and lint passed. Live broker performance and cross-device Supabase sync remain unverified. | [#9](https://github.com/Vinay-CN/chart-whispers/issues/9) · [#10](https://github.com/Vinay-CN/chart-whispers/issues/10) · [#30](https://github.com/Vinay-CN/chart-whispers/issues/30) |
+| 2026-12-17 | Codex CLI | GPT-6.2 Sol | Medium | Diagnose the local entry point and verify navigation in the browser. | Update the scaffold checkout and add a useful home and shared navigation. | Fast-forwarded local main past the title-only scaffold. Playwright verified Try demo mode opens the seeded Dashboard. The shared header was carried forward into the owner-feedback change. | [#55](https://github.com/Vinay-CN/chart-whispers/issues/55) |
+| 2026-12-18 | Codex CLI | GPT-6.2 Sol | High | Owner usage exposed issues across provider data, Dashboard edits, and responsive layouts. | Implement owner-feedback issue #55 with actual level prices, rounded demo anchors, and a less crowded workspace. | 224 catalog prices seeded. All 38 Vitest tests and 13 production Playwright tests passed, including four after captures. Four baseline captures were taken before the UI changes. Production build, typecheck, and lint passed. Signed-in email and live alert delivery were outside this verification. | [#55](https://github.com/Vinay-CN/chart-whispers/issues/55) |
 
 ## Screenshots
 
@@ -16,6 +18,15 @@
 ![Demo dashboard after adding the ABB support level](screenshots/04-demo-dashboard.png)
 
 ![Watch Board with 16 mounted demo charts](screenshots/04-watch-board.png)
+
+### Owner feedback comparisons
+
+| View | Before | After |
+|---|---|---|
+| Dashboard desktop | [Before](screenshots/ux-before-after/before-dashboard-desktop.png) | [After](screenshots/ux-before-after/after-dashboard-desktop.png) |
+| Dashboard mobile | [Before](screenshots/ux-before-after/before-dashboard-mobile.png) | [After](screenshots/ux-before-after/after-dashboard-mobile.png) |
+| Watch Board desktop | [Before](screenshots/ux-before-after/before-board-desktop.png) | [After](screenshots/ux-before-after/after-board-desktop.png) |
+| Watch Board mobile | [Before](screenshots/ux-before-after/before-board-mobile.png) | [After](screenshots/ux-before-after/after-board-mobile.png) |
 
 ## Notes
 
