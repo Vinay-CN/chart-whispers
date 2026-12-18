@@ -2,8 +2,9 @@
 
 import { createBrowserClient } from '@supabase/ssr'
 import dynamic from 'next/dynamic'
+import { useRouter } from 'next/navigation'
 import { useState, useSyncExternalStore } from 'react'
-import { fromRow, toRow, type LevelRow, type WorkspaceData } from '../lib/db/levels'
+import { fromRow, toRow, type JournalEntry, type LevelRow, type WorkspaceData } from '../lib/db/levels'
 import { demoRevision, normalizeLevel, type Instrument, type SavedLevel, type Template } from '../lib/workspace/model'
 import type { Activity } from '../lib/workspace/activity'
 import { Dashboard } from './dashboard'
@@ -49,11 +50,12 @@ function readDemo(cache: string | null, fallback: WorkspaceData): WorkspaceData 
   }
 }
 
-export function Workspace({ demo, screen, initial, config, userId, catalog, add, boards, instrument, frame, activity }: {
+export function Workspace({ demo, screen, initial, config, userId, catalog, add, boards, instrument, frame, activity, journalUnavailable }: {
   demo: boolean; screen: 'levels' | 'dashboard' | 'board' | 'chart'; initial: WorkspaceData; userId?: string
   config: { url: string; key: string } | null; catalog: Instrument[]; add?: boolean
-  boards: Board[]; instrument?: Instrument; frame: Frame; activity?: Activity
+  boards: Board[]; instrument?: Instrument; frame: Frame; activity?: Activity; journalUnavailable: boolean
 }) {
+  const router = useRouter()
   const cache = useSyncExternalStore(subscribe, read, server)
   const ready = useSyncExternalStore(noop, hydrated, hydrating)
   const [database] = useState(() => config ? createBrowserClient(config.url, config.key) : null)
@@ -99,6 +101,7 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
     const replacements = new Map(saved.map(level => [level.id, level]))
     setData({ ...data, levels: [...data.levels.map(level => replacements.get(level.id) ?? level),
       ...saved.filter(level => !previous.has(level.id))] })
+    if (!demo) router.refresh()
   }
 
   async function remove(id: string) {
@@ -106,8 +109,40 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
       const result = await database.from('levels').delete().eq('id', id)
       if (result.error) throw new Error('Could not delete the level.')
     }
-    setData({ ...data, levels: data.levels.filter(level => level.id !== id) })
+    setData({ ...data, levels: data.levels.filter(level => level.id !== id),
+      journal: data.journal?.filter(entry => entry.level_id !== id) })
+    if (!demo) router.refresh()
   }
+
+  async function saveNote(entry: JournalEntry, editing: boolean) {
+    let saved = { ...entry, note: entry.note.trim() }
+    if (!saved.note || saved.note.length > 2000) throw new Error('Enter a note of up to 2,000 characters.')
+    if (!data.levels.some(level => level.id === saved.level_id)) throw new Error('The level is unavailable.')
+    if (!demo) {
+      if (!database || !userId) throw new Error('Sign in to save journal notes.')
+      const query = editing
+        ? database.from('journal_entries').update({ note: saved.note }).eq('id', saved.id).eq('level_id', saved.level_id)
+        : database.from('journal_entries').insert({ id: saved.id, level_id: saved.level_id, note: saved.note, user_id: userId })
+      const result = await query.select('id,level_id,note,created_at').single()
+      if (result.error) throw new Error('Could not save the journal note.')
+      saved = result.data
+    }
+    setData({ ...data, journal: [saved, ...(data.journal ?? []).filter(item => item.id !== saved.id)]
+      .sort((a, b) => b.created_at.localeCompare(a.created_at)) })
+    if (!demo) router.refresh()
+  }
+
+  async function deleteNote(id: string) {
+    if (!demo) {
+      if (!database) throw new Error('Sign in to delete journal notes.')
+      const result = await database.from('journal_entries').delete().eq('id', id)
+      if (result.error) throw new Error('Could not delete the journal note.')
+    }
+    setData({ ...data, journal: data.journal?.filter(entry => entry.id !== id) })
+    if (!demo) router.refresh()
+  }
+
+  const journal = { entries: data.journal ?? [], saveNote, deleteNote, unavailable: journalUnavailable }
 
   async function saveTemplate(template: Template) {
     if (database) {
@@ -131,10 +166,10 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
     <main className="shell">
       {message && <p className="flash" role="status">{message}</p>}
       {screen === 'levels' && (ready ? <Levels {...{ catalog, persist, remove, saveTemplate, run, busy }}
-        levels={data.levels} templates={data.templates} add={!!add} /> : <h1>Levels</h1>)}
+        journal={journal} levels={data.levels} templates={data.templates} add={!!add} /> : <h1>Levels</h1>)}
       {screen === 'board' && (ready ? <WatchBoard {...{ catalog, demo, userId, database }}
         levels={data.levels} initialBoards={boards} initialMode={data.distanceMode} threshold={data.approachPct} /> : <h1>Watch Board</h1>)}
-      {screen === 'chart' && instrument && <FullChart {...{ instrument, demo, frame }} levels={data.levels} />}
+      {screen === 'chart' && instrument && <FullChart {...{ instrument, demo, frame, catalog, busy, persist, remove, run, journal }} levels={data.levels} />}
       {screen === 'dashboard' && activity && <Dashboard levels={data.levels} {...{ catalog, demo, activity, setMode, busy, persist, remove, run }}
         mode={data.distanceMode} threshold={data.approachPct} />}
     </main>

@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import type { Frame, OiResult, Overlays } from '../../lib/workspace/board'
+import type { Frame, OiResult, ChartOverlays } from '../../lib/workspace/board'
 import { useMarket } from '../use-market'
 
 function useOi(demo: boolean, symbols: string[], enabled: boolean) {
@@ -38,9 +38,9 @@ function useOi(demo: boolean, symbols: string[], enabled: boolean) {
   return { oi: enabled && result?.body === body ? result.entries : {}, oiError: enabled && failed === body }
 }
 
-export function useChartData(demo: boolean, symbols: string[], timeframe: Frame, overlays: Overlays, includeQuotes = false) {
+export function useChartData(demo: boolean, symbols: string[], timeframe: Frame, overlays: ChartOverlays, includeQuotes = false) {
   const details = useMarket(demo, symbols.flatMap(s => [
-    s + ':' + timeframe, ...((overlays.previousDay || overlays.pivots) && timeframe !== '1D' ? [s + ':1D'] : []),
+    s + ':' + timeframe, ...((overlays.previousDay || overlays.periods || overlays.pivots) && timeframe !== '1D' ? [s + ':1D'] : []),
   ]), includeQuotes ? 'chart' : 'history')
   return { ...details, ...useOi(demo, symbols, overlays.oi) }
 }

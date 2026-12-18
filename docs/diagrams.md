@@ -74,3 +74,21 @@ flowchart LR
     Grid --> Draft[Browser draft]
     Draft --> Board[Named Supabase board or local demo board]
 ```
+
+
+## Full symbol chart
+
+```mermaid
+flowchart LR
+    Chart[Symbol chart] --> Market[PriceProvider candles, volume and quote]
+    Chart --> References[Core reference levels and optional provider OI]
+    Chart --> Pointer[Chart click, anchor draw or line drag]
+    References --> Confirm[Shared level editor]
+    Pointer --> Confirm
+    Pointer -->|Drag| Save[Workspace save]
+    Confirm --> Save
+    Chart --> Journal[Per-level journal]
+    Save --> Levels[Supabase levels or demo storage]
+    Journal --> Notes[Owned journal entries or demo storage]
+    Levels --> Workspace[Dashboard, Watch Board and chart]
+```

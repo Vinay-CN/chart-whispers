@@ -13,6 +13,8 @@
 
 | 2026-12-18 | Codex CLI | GPT-6.2 Sol | High | Match three responsive mockups while preserving scan rules, chart overlays, and layout persistence. | The owner mocked up the target screens with Claude in [docs/design](../design/README.md). Codex implemented the redesign. | 38 Vitest tests and 14 production Playwright checks passed, including three mockup captures. The browser suite exercised search, filters, chart navigation, level editing, board drag/resize and persistence, mobile layout, and offline demo reload. Lint, typecheck, and build passed. | [#57](https://github.com/Vinay-CN/chart-whispers/issues/57) |
 
+| 2026-12-18 | Codex CLI | GPT-6.2 Sol | Medium | Implement a defined chart workflow and reuse the existing provider, level persistence and theme. | Build the full symbol chart with volume, direct level editing, reference adoption, shared ladder and journal. | 38 Vitest tests and 17 production Playwright checks passed, including desktop and mobile captures. A RELIANCE chart click saved S2 at the clicked price and surfaced it on the chart, Dashboard and Watch Board. Drag, revision, trendline, journal, reference and mobile touch checks passed. Lint, typecheck and build passed. Browser verification used MockProvider. | [#11](https://github.com/Vinay-CN/chart-whispers/issues/11) · [#28](https://github.com/Vinay-CN/chart-whispers/issues/28) · [#31](https://github.com/Vinay-CN/chart-whispers/issues/31) · [#37](https://github.com/Vinay-CN/chart-whispers/issues/37) |
+
 ## Screenshots
 
 ![Vitest V8 report for lib/core](screenshots/04-core-coverage.png)
@@ -37,6 +39,10 @@
 | Dashboard desktop | [Target](../design/dashboard-desktop.png) | [Capture](screenshots/redesign/dashboard-desktop.png) |
 | Watch Board desktop | [Target](../design/watchboard-desktop.png) | [Capture](screenshots/redesign/watchboard-desktop.png) |
 | Dashboard mobile | [Target](../design/dashboard-mobile.png) | [Capture](screenshots/redesign/dashboard-mobile.png) |
+
+### Full chart page
+
+[Desktop capture](screenshots/chart-page/desktop.png) · [Mobile capture](screenshots/chart-page/mobile.png)
 
 ## Notes
 

@@ -27,11 +27,21 @@ it('derives dashed reference groups from the previous session and available OI',
     open: 100, high: 110, low: 90, close: 100, volume: 10 }]
   const oi = { status: 'ok' as const, expiry: '2026-12-29', capturedAt: now, call: 105, put: null }
   expect(referenceLines(daily, now, boardDefaults.overlays, oi)).toEqual([
-    { label: 'PDH', price: 110, kind: 'day' }, { label: 'PDL', price: 90, kind: 'day' },
+    { label: 'PDH', price: 110, kind: 'day', role: 'resistance' }, { label: 'PDL', price: 90, kind: 'day', role: 'support' },
   ])
   const lines = referenceLines(daily, now, { previousDay: false, pivots: true, oi: true }, oi)
   expect(lines).toContainEqual({ label: 'Pivot', price: 100, kind: 'pivot' })
   expect(lines).toContainEqual({ label: 'CPR low', price: 100, kind: 'pivot' })
-  expect(lines).toContainEqual({ label: 'Call OI', price: 105, kind: 'oi' })
+  expect(lines).toContainEqual({ label: 'Call OI', price: 105, kind: 'oi', role: 'resistance' })
   expect(lines).toHaveLength(12)
+  const earlier = [
+    { ...daily[0], closeAt: time('2026-12-10', '15:30'), high: 114 },
+    { ...daily[0], closeAt: time('2026-11-17', '15:30'), low: 86 },
+  ]
+  expect(referenceLines([...daily, ...earlier], now, { ...boardDefaults.overlays, periods: true })).toEqual(
+    expect.arrayContaining([
+      { label: 'Weekly high', price: 114, kind: 'period', role: 'resistance' },
+      { label: 'Monthly low', price: 86, kind: 'period', role: 'support' },
+    ]),
+  )
 })
