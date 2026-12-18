@@ -94,3 +94,21 @@ flowchart LR
     Journal --> Notes[Owned journal entries or demo storage]
     Levels --> Workspace[Dashboard, Watch Board and chart]
 ```
+
+## Stats and replay
+
+```mermaid
+flowchart LR
+    History[Owned level outcomes] --> Stats[Session windows and hit-rate tables]
+    Levels[Current saved levels] --> Stats
+    Quotes[Fresh quotes] --> Review[Stale-level review]
+    Levels --> Review
+    Stats --> Run[Replay panel]
+    Chart[Symbol chart] --> Run
+    Run --> HistoryAPI[Historical candle route]
+    HistoryAPI --> Provider[Server PriceProvider]
+    Provider --> Replay[Pure core state-machine replay]
+    Levels --> Replay
+    Replay --> Results[Counts and chart touch markers]
+    Results --> Save[Owned backtest runs or demo storage]
+```

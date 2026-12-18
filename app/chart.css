@@ -1,6 +1,7 @@
 
 .stock-chart { display: grid; gap: 20px; }
 .stock-chart-header { display: flex; justify-content: space-between; align-items: end; gap: 18px; }
+.chart-jump-links { display: flex; flex-wrap: wrap; gap: 0 12px; }
 .chart-board-link { display: inline-block; color: var(--up-ink); font-size: 12px; font-weight: 600; margin-bottom: 12px; }
 .stock-identity { display: flex; align-items: center; gap: 13px; }
 .stock-identity .symbol-avatar { width: 47px; height: 47px; font-size: 17px; }

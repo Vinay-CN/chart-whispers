@@ -5,7 +5,7 @@ export type LevelRow = {
   id: string; symbol: string; label: string | null; kind: SavedLevel['kind']; trend_role: SavedLevel['trend_role']
   price_low: number; price_high: number; timeframe: Timeframe; source_timeframe: Timeframe | null
   t1: string | null; t2: string | null; p1: number | null; p2: number | null
-  notes: string | null; tags: string[] | null; active: boolean; revision: number; last_reviewed_at: string | null
+  notes: string | null; tags: string[] | null; active: boolean; revision: number; last_reviewed_at: string | null; created_at: string
 }
 
 export function fromRow(row: LevelRow): SavedLevel {
@@ -15,7 +15,7 @@ export function fromRow(row: LevelRow): SavedLevel {
     t1: row.t1 ? Date.parse(row.t1) : undefined, p1: row.p1 ?? undefined,
     t2: row.t2 ? Date.parse(row.t2) : undefined, p2: row.p2 ?? undefined,
     notes: row.notes ?? '', tags: row.tags ?? [], active: row.active,
-    revision: row.revision, lastReviewedAt: row.last_reviewed_at,
+    revision: row.revision, lastReviewedAt: row.last_reviewed_at, createdAt: row.created_at,
   }
 }
 
@@ -30,4 +30,4 @@ export function toRow(level: SavedLevel, userId: string) {
 }
 
 export type JournalEntry = { id: string; level_id: string; note: string; created_at: string }
-export type WorkspaceData = { journal?: JournalEntry[]; levels: SavedLevel[]; templates: Template[]; distanceMode: 'percent' | 'atr'; approachPct: number }
+export type WorkspaceData = { journal?: JournalEntry[]; levels: SavedLevel[]; templates: Template[]; distanceMode: 'percent' | 'atr'; approachPct: number; cooldownMin?: number }

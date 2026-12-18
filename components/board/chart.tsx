@@ -6,6 +6,7 @@ import {
   type IPrimitivePaneRenderer, type UTCTimestamp, type Time, type TickMarkType,
 } from 'lightweight-charts'
 import { boundsAt } from '../../lib/core'
+import type { Touch } from '../../lib/core/backtest'
 import type { Candle } from '../../lib/providers/types'
 import type { SavedLevel } from '../../lib/workspace/model'
 import type { ReferenceLine } from '../../lib/workspace/board'
@@ -14,14 +15,15 @@ import { levelPrice } from '../level-ladder'
 import { formatNumber, marketTone } from '../market-format'
 
 const noBars: readonly Candle[] = []
+const noTouches: readonly Touch[] = []
 const noLines: readonly ReferenceLine[] = []
 const timestamp = (at: number) => Math.floor(at / 1000) as UTCTimestamp
 type Series = ISeriesApi<'Candlestick'> | ISeriesApi<'Area'>
-type DrawData = { bars: readonly Candle[]; levels: readonly SavedLevel[]; lines: readonly ReferenceLine[]; full: boolean; anchor?: ChartPoint | null }
+type DrawData = { bars: readonly Candle[]; levels: readonly SavedLevel[]; lines: readonly ReferenceLine[]; full: boolean; touches: readonly Touch[]; anchor?: ChartPoint | null }
 
 function drawingPrimitive(chart: IChartApi, series: Series, data: () => DrawData, color: (token: string) => string, preview: () => SavedLevel | null) {
   const draw: IPrimitivePaneRenderer['draw'] = target => target.useMediaCoordinateSpace(({ context, mediaSize }) => {
-    const { bars, levels, lines, full, anchor } = data()
+    const { bars, levels, lines, full, anchor, touches } = data()
     if (!bars.length) return
     const first = bars[0].closeAt
     const last = bars[bars.length - 1].closeAt
@@ -109,6 +111,20 @@ function drawingPrimitive(chart: IChartApi, series: Series, data: () => DrawData
       context.globalAlpha = 1
     }
     context.globalAlpha = 1
+    if (touches.length) {
+      context.fillStyle = color('--up')
+      context.strokeStyle = color('--card')
+      context.setLineDash([])
+      for (const touch of touches) {
+        const x = chart.timeScale().timeToCoordinate(timestamp(touch.at))
+        const y = series.priceToCoordinate(touch.price)
+        if (x === null || y === null || x < -5 || x > width + 5 || y < 0 || y > height) continue
+        context.beginPath()
+        context.arc(x, y, 4, 0, Math.PI * 2)
+        context.fill()
+        context.stroke()
+      }
+    }
     if (anchor) {
       const x = chart.timeScale().timeToCoordinate(timestamp(anchor.at))
       const y = series.priceToCoordinate(anchor.price)
@@ -176,13 +192,13 @@ function drawingPrimitive(chart: IChartApi, series: Series, data: () => DrawData
 const dateFormat = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })
 const timeFormat = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
 
-export const CandleChart = memo(function CandleChart({ bars = noBars, levels, lines = noLines, full = false, symbol, change, interaction, anchor }: {
-  bars?: readonly Candle[]; levels: readonly SavedLevel[]; lines?: readonly ReferenceLine[]; full?: boolean; symbol: string; change?: number; interaction?: ChartInteraction; anchor?: ChartPoint | null
+export const CandleChart = memo(function CandleChart({ bars = noBars, levels, lines = noLines, full = false, symbol, change, interaction, anchor, touches = noTouches }: {
+  bars?: readonly Candle[]; levels: readonly SavedLevel[]; lines?: readonly ReferenceLine[]; full?: boolean; symbol: string; change?: number; interaction?: ChartInteraction; anchor?: ChartPoint | null; touches?: readonly Touch[]
 }) {
   const host = useRef<HTMLDivElement>(null)
   const description = useId()
   const instance = useRef<{ series: Series; volume?: ISeriesApi<'Histogram'>; volumeColor: (bar: Candle) => string; chart: IChartApi; lastData: readonly Candle[] | null; redraw: () => void; applyTheme: () => void } | null>(null)
-  const drawing = useRef<DrawData>({ bars: noBars, levels: [], lines: noLines, full })
+  const drawing = useRef<DrawData>({ bars: noBars, levels: [], lines: noLines, full, touches: noTouches })
   const gesture = useRef(interaction)
   useLayoutEffect(() => { gesture.current = interaction }, [interaction])
   const dragPreview = useRef<SavedLevel | null>(null)
@@ -270,7 +286,7 @@ export const CandleChart = memo(function CandleChart({ bars = noBars, levels, li
   useEffect(() => {
     const current = instance.current
     if (!current) return
-    drawing.current = { bars, levels, lines, full, anchor }
+    drawing.current = { bars, levels, lines, full, anchor, touches }
     const tone = marketTone(change)
     if (chartTone.current !== tone) {
       chartTone.current = tone
@@ -287,7 +303,7 @@ export const CandleChart = memo(function CandleChart({ bars = noBars, levels, li
       current.lastData = bars
       if (resetView || !full) current.chart.timeScale().fitContent()
     } else current.redraw()
-  }, [bars, levels, lines, change, full, canMount, anchor])
+  }, [bars, levels, lines, change, full, canMount, anchor, touches])
 
   const last = bars.at(-1)?.closeAt ?? 0
   return <div className="chart-area" ref={host} role="group" aria-label={symbol + (full ? ' candlestick chart' : ' price chart')}

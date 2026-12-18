@@ -6,12 +6,15 @@ import { useRouter } from 'next/navigation'
 import { useState, useSyncExternalStore } from 'react'
 import { fromRow, toRow, type JournalEntry, type LevelRow, type WorkspaceData } from '../lib/db/levels'
 import { demoRevision, normalizeLevel, type Instrument, type SavedLevel, type Template } from '../lib/workspace/model'
+import type { StatsHistory } from '../lib/workspace/stats'
+import type { BacktestRecord } from './backtest-panel'
 import type { Activity } from '../lib/workspace/activity'
 import { Dashboard } from './dashboard'
 import { Levels } from './levels'
 import type { Board, Frame } from '../lib/workspace/board'
 
 const WatchBoard = dynamic(() => import('./board/watch-board').then(module => module.WatchBoard), { loading: () => <h1>Watch Board</h1> })
+const StatsPage = dynamic(() => import('./stats-page').then(module => module.StatsPage))
 const FullChart = dynamic(() => import('./board/full-chart').then(module => module.FullChart))
 
 const storageKey = 'chart-whispers:demo:v1'
@@ -50,10 +53,10 @@ function readDemo(cache: string | null, fallback: WorkspaceData): WorkspaceData 
   }
 }
 
-export function Workspace({ demo, screen, initial, config, userId, catalog, add, boards, instrument, frame, activity, journalUnavailable }: {
-  demo: boolean; screen: 'levels' | 'dashboard' | 'board' | 'chart'; initial: WorkspaceData; userId?: string
+export function Workspace({ demo, screen, initial, config, userId, catalog, add, boards, instrument, frame, activity, stats, journalUnavailable }: {
+  demo: boolean; screen: 'levels' | 'dashboard' | 'board' | 'chart' | 'stats'; initial: WorkspaceData; userId?: string
   config: { url: string; key: string } | null; catalog: Instrument[]; add?: boolean
-  boards: Board[]; instrument?: Instrument; frame: Frame; activity?: Activity; journalUnavailable: boolean
+  boards: Board[]; instrument?: Instrument; frame: Frame; activity?: Activity; stats?: StatsHistory; journalUnavailable: boolean
 }) {
   const router = useRouter()
   const cache = useSyncExternalStore(subscribe, read, server)
@@ -88,7 +91,10 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
     const levels = edits.map(level => normalizeLevel(level, catalog))
     const previous = new Map(data.levels.map(level => [level.id, level]))
     let saved: SavedLevel[]
-    if (demo) saved = levels.map(level => demoRevision(level, previous.get(level.id)))
+    if (demo) saved = levels.map(level => {
+      const prior = previous.get(level.id)
+      return demoRevision(prior ? level : { ...level, createdAt: new Date().toISOString() }, prior)
+    })
     else {
       if (!database || !userId) throw new Error('Sign in to save your levels.')
       const edit = levels.length === 1 ? previous.get(levels[0].id) : undefined
@@ -162,6 +168,24 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
     })
   }
 
+  const backtest = {
+    settings: { approachPct: data.approachPct, cooldownMin: data.cooldownMin ?? 30 },
+    async save(rows: BacktestRecord[]) {
+      if (demo) {
+        const key = 'chart-whispers:demo-backtest-runs'
+        const previous = JSON.parse(localStorage.getItem(key) ?? '[]') as BacktestRecord[]
+        const runId = rows[0].result.runId
+        localStorage.setItem(key, JSON.stringify([...rows, ...previous.filter(row => row.result.runId !== runId)]))
+        return
+      }
+      if (!database || !userId) throw new Error('Sign in to save your backtest.')
+      const result = await database.from('backtest_runs').upsert(rows.map(row => ({ ...row, user_id: userId })), {
+        onConflict: 'id', ignoreDuplicates: true,
+      })
+      if (result.error) throw new Error('Could not save your backtest.')
+    },
+  }
+
   return (
     <main className="shell">
       {message && <p className="flash" role="status">{message}</p>}
@@ -169,7 +193,10 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
         journal={journal} levels={data.levels} templates={data.templates} add={!!add} /> : <h1>Levels</h1>)}
       {screen === 'board' && (ready ? <WatchBoard {...{ catalog, demo, userId, database }}
         levels={data.levels} initialBoards={boards} initialMode={data.distanceMode} threshold={data.approachPct} /> : <h1>Watch Board</h1>)}
-      {screen === 'chart' && instrument && <FullChart {...{ instrument, demo, frame, catalog, busy, persist, remove, run, journal }} levels={data.levels} />}
+      {screen === 'chart' && instrument && <FullChart {...{ instrument, demo, frame, catalog, busy, persist, remove, run, journal, backtest }} levels={data.levels} />}
+      {screen === 'stats' && stats && <StatsPage history={stats} {...{ catalog, demo, busy, activity }}
+        levels={data.levels} journal={journal.entries} access={backtest} review={(level, deactivate) =>
+          void run(() => persist([deactivate ? { ...level, active: false } : { ...level, lastReviewedAt: new Date().toISOString() }]))} />}
       {screen === 'dashboard' && activity && <Dashboard levels={data.levels} {...{ catalog, demo, activity, setMode, busy, persist, remove, run }}
         mode={data.distanceMode} threshold={data.approachPct} />}
     </main>

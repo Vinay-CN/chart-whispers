@@ -5,8 +5,8 @@ test('homepage opens the seeded demo dashboard and shows navigation for built pa
   await expect(page.getByRole('heading', { name: 'Keep your chart levels in sight.' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute('href', '/login')
   const navigation = page.getByRole('navigation', { name: 'Workspace' })
-  await expect(navigation.getByRole('link')).toHaveCount(4)
-  for (const pageName of ['Dashboard', 'Watch Board', 'Levels', 'Alerts']) {
+  await expect(navigation.getByRole('link')).toHaveCount(5)
+  for (const pageName of ['Dashboard', 'Watch Board', 'Levels', 'Stats', 'Alerts']) {
     await expect(navigation.getByRole('link', { name: pageName, exact: true })).toBeVisible()
   }
   if (process.env.PLAYWRIGHT_EVIDENCE === '1') await page.screenshot({ path: 'test-results/home-navigation.png' })
@@ -24,8 +24,8 @@ test('homepage opens the seeded demo dashboard and shows navigation for built pa
   await expect(page.getByRole('heading', { name: 'Morning watch' })).toBeVisible()
   await expect(navigation.getByRole('link', { name: 'Watch Board' })).toHaveAttribute('aria-current', 'page')
   await page.goto('/login')
-  await expect(navigation.getByRole('link')).toHaveCount(4)
-  for (const pageName of ['Dashboard', 'Watch Board', 'Levels', 'Alerts']) {
+  await expect(navigation.getByRole('link')).toHaveCount(5)
+  for (const pageName of ['Dashboard', 'Watch Board', 'Levels', 'Stats', 'Alerts']) {
     await expect(navigation.getByRole('link', { name: pageName, exact: true })).toBeVisible()
   }
   await navigation.getByRole('link', { name: 'Alerts' }).click()

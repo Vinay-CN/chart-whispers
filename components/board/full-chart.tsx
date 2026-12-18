@@ -7,6 +7,7 @@ import { toCoreQuote } from '../../lib/providers/types'
 import { referenceLines, type ChartOverlays, type Frame, type ReferenceLine } from '../../lib/workspace/board'
 import { timeframes, type Instrument, type SavedLevel } from '../../lib/workspace/model'
 import { ExpiryBadge, formatChange, formatPrice, marketTone } from '../market-format'
+import { BacktestPanel, type BacktestAccess } from '../backtest-panel'
 import { LevelEditor } from '../level-editor'
 import { CandleChart } from './chart'
 import { useChartData } from './use-chart-data'
@@ -28,8 +29,8 @@ function newLevel(symbol: string, timeframe: Frame, price: number, kind: 'suppor
   return { id: crypto.randomUUID(), symbol, timeframe, kind, label, low: price, high: price, active: true, revision: 1, notes: '', tags: [] }
 }
 
-export function FullChart({ instrument, levels, frame, demo, ...actions }: ChartLevelActions & {
-  instrument: Instrument; levels: SavedLevel[]; frame: Frame; demo: boolean
+export function FullChart({ instrument, levels, frame, demo, backtest, ...actions }: ChartLevelActions & {
+  instrument: Instrument; levels: SavedLevel[]; frame: Frame; demo: boolean; backtest: BacktestAccess
 }) {
   const [timeframe, setTimeframe] = useState(frame)
   const [overlays, setOverlays] = useState<ChartOverlays>({ previousDay: true, periods: false, pivots: false, oi: false })
@@ -151,7 +152,10 @@ export function FullChart({ instrument, levels, frame, demo, ...actions }: Chart
   return <section className="stock-chart">
     <header className="stock-chart-header">
       <div>
-        <Link className="chart-board-link" href={prefix + '/board'}>← Watch Board</Link>
+        <div className="chart-jump-links">
+          <Link className="chart-board-link" href={prefix + '/board'}>← Watch Board</Link>
+          <a className="chart-board-link" href="#historical-backtest">Test my levels on history</a>
+        </div>
         <div className="stock-identity">
           <span className={'symbol-avatar avatar-' + (symbol.charCodeAt(0) % 3)} aria-hidden="true">{symbol.slice(0, 2)}</span>
           <div><h1>{symbol}</h1><p>{instrument.name}</p></div>
@@ -208,5 +212,6 @@ export function FullChart({ instrument, levels, frame, demo, ...actions }: Chart
         </div>
       </dialog> : <aside className="stock-side-panel" aria-label="Chart levels">{management}</aside>}
     </div>
+    <BacktestPanel {...{ demo, symbol, levels }} catalog={actions.catalog} access={backtest} defaultFrame={timeframe} />
   </section>
 }
