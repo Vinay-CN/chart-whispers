@@ -3,11 +3,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { sessionDate } from '../lib/core'
 import { backtest, missingCandles, replayCandles, type BacktestPeriod, type ReplayRange,
-  type ReplayResult, type ReplaySettings } from '../lib/core/backtest'
+  type ReplayResult, type ReplaySettings, type Touch } from '../lib/core/backtest'
 import { outcomeCounts } from '../lib/core/stats'
 import type { Candle } from '../lib/providers/types'
 import { timeframes, type Instrument, type SavedLevel } from '../lib/workspace/model'
-import type { Frame } from '../lib/workspace/board'
+import { referenceLines, type Frame } from '../lib/workspace/board'
 import { CandleChart } from './board/chart'
 
 export type BacktestRecord = {
@@ -30,6 +30,37 @@ async function history(demo: boolean, symbol: string, timeframe: Frame, months: 
   if (!response.ok) throw new Error('Historical candles are unavailable.')
   const { candles, range }: { candles: Candle[]; range: ReplayRange } = await response.json()
   return { bars: replayCandles(candles, timeframe, range), range }
+}
+
+function ReplayChart({ symbol, name, bars, levels, touches, demo, run }: {
+  symbol: string; name?: string; bars: Candle[]; levels: SavedLevel[]; touches: Touch[]; demo: boolean; run: Run
+}) {
+  const [previousDay, setPreviousDay] = useState(false)
+  const [pivots, setPivots] = useState(false)
+  const [daily, setDaily] = useState<Candle[] | null>(null)
+  const [error, setError] = useState(false)
+  const wantsHistory = (previousDay || pivots) && run.frame !== '1D'
+  const { months, range: { through } } = run
+  useEffect(() => {
+    if (!wantsHistory || daily || error) return
+    const controller = new AbortController()
+    history(demo, symbol, '1D', months, controller.signal, through).then(
+      ({ bars }) => { if (!controller.signal.aborted) setDaily(bars) },
+      () => { if (!controller.signal.aborted) setError(true) },
+    )
+    return () => controller.abort()
+  }, [wantsHistory, daily, error, demo, symbol, months, through])
+  const referenceBars = run.frame === '1D' ? bars : daily
+  const lines = referenceBars ? referenceLines(referenceBars, through, { previousDay, pivots, oi: false }) : []
+  return <>
+    <fieldset className="overlay-controls actions replay-overlays">
+      <legend>Historical reference levels at replay end</legend>
+      <label className="check"><input type="checkbox" checked={previousDay} onChange={event => setPreviousDay(event.target.checked)} />PDH / PDL</label>
+      <label className="check"><input type="checkbox" checked={pivots} onChange={event => setPivots(event.target.checked)} />Pivots / CPR</label>
+    </fieldset>
+    {wantsHistory && !daily && <small role="status">{error ? 'Historical reference levels are unavailable.' : 'Loading daily candles…'}</small>}
+    <div className="backtest-plot"><CandleChart full {...{ symbol, name, bars, levels, lines, touches }} /></div>
+  </>
 }
 
 export function formatRate(rate: number | null) {
@@ -192,10 +223,9 @@ export function BacktestPanel({ demo, levels, catalog, symbol, defaultFrame = '1
       </label>}
       {chart && <div className="backtest-chart-info">
         <small>{chart.symbol} · {selectedRows[0]?.result.candles} completed candles · {selectedRows[0]?.result.missing} missing · {markers.length} touch markers</small>
-        <div className="backtest-plot">
-          {chartLoading || chartError ? <p role="status">{chartError || 'Loading chart…'}</p> :
-            <CandleChart key={chart.symbol + result.frame} full symbol={chart.symbol} bars={chart.bars} levels={selectedLevels} touches={markers} />}
-        </div>
+        {chartLoading || chartError ? <p role="status">{chartError || 'Loading chart…'}</p> :
+          <ReplayChart key={chart.symbol + selectedRows[0]?.result.runId} demo={demo} run={result} symbol={chart.symbol}
+            name={catalog.find(item => item.symbol === chart.symbol)?.name} bars={chart.bars} levels={selectedLevels} touches={markers} />}
       </div>}
     </section>}
   </section>

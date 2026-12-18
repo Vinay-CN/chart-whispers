@@ -23,7 +23,7 @@ function translate(level: SavedLevel, delta: number) {
 export function bindChartGestures({ chart, pane, series, bars, levels, interaction, preview }: {
   chart: IChartApi
   pane: HTMLElement
-  series: ISeriesApi<'Candlestick'> | ISeriesApi<'Area'>
+  series: ISeriesApi<'Candlestick'>
   bars: () => readonly Candle[]
   levels: () => readonly SavedLevel[]
   interaction: () => ChartInteraction | undefined

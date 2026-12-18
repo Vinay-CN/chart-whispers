@@ -98,7 +98,7 @@ function Tile({ row, demo, filters, bars, daily, now, oi, oiError }: {
       </Link>
       <span className="board-grip" aria-hidden="true" title="Drag chart">⠿</span>
     </header>
-    <CandleChart symbol={row.symbol} bars={recent} levels={row.levels} lines={lines} change={row.change} />
+    <CandleChart symbol={row.symbol} bars={recent} levels={row.levels} lines={lines} price={row.price} />
     <footer className="tile-meta">
       <span className={'market-' + row.side}>{row.level ? row.level.label + ' ' + nearPrice + ' · ' + (row.distance ? distance + ' away' : 'At level') : 'Distance unavailable'}</span>
       <span>Lot {row.lot}{row.expiry && <> · <ExpiryBadge date={row.expiry} /></>}</span>

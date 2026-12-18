@@ -44,3 +44,4 @@
 @media (max-width: 767px) {
   .stats-breakdowns { grid-template-columns: minmax(0, 1fr); }
 }
+.replay-overlays { margin: 8px 0; }
