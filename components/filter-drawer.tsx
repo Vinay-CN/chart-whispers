@@ -2,15 +2,18 @@
 
 import { useId, useRef } from 'react'
 import { statuses, type ScanFilters as Filters } from '../lib/workspace/scan'
+import { UiIcon } from './ui-icon'
 import { ScanFilters } from './scan-filters'
 
-export function FilterDrawer({ value, change, sectors, children }: {
-  value: Filters; change: (next: Filters) => void; sectors: string[]; children?: React.ReactNode
+export function FilterDrawer({ value, change, sectors, children, count }: {
+  value: Filters; change: (next: Filters) => void; sectors: string[]; children?: React.ReactNode; count?: number
 }) {
   const drawer = useRef<HTMLDialogElement>(null)
   const title = useId()
   return <>
-    <button type="button" aria-haspopup="dialog" onClick={() => drawer.current?.showModal()}>Filters</button>
+    <button className="filter-trigger" type="button" aria-label="Filters" title="Filters" aria-haspopup="dialog" onClick={() => drawer.current?.showModal()}>
+      <UiIcon name="filters" /><span>{count === undefined ? 'Filters' : 'Filters · ' + count}</span>
+    </button>
     <dialog className="filter-drawer" ref={drawer} aria-labelledby={title} onClick={event => {
       if (event.target === drawer.current) drawer.current.close()
     }}>

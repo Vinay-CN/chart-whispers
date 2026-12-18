@@ -2,6 +2,9 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { ServiceWorker } from '../components/service-worker'
 import { SiteHeader } from '../components/site-header'
+import { instruments } from '../lib/workspace/server'
+
+const searchCatalog = instruments.map(({ symbol, name }) => ({ symbol, name }))
 
 export const metadata: Metadata = {
   title: 'Chart Whispers',
@@ -11,14 +14,14 @@ export const metadata: Metadata = {
   icons: { apple: '/icon-192.png', icon: '/icon-192.png' },
 }
 
-export const viewport: Viewport = { themeColor: '#0c1421' }
+export const viewport: Viewport = { themeColor: '#FFFFFF' }
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body><SiteHeader />{children}<ServiceWorker /></body>
+      <body><SiteHeader catalog={searchCatalog} />{children}<ServiceWorker /></body>
     </html>
   )
 }

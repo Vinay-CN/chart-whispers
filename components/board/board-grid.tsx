@@ -26,7 +26,7 @@ export function BoardGrid({ symbols, preset, saved, save, children }: {
     {mobile ? <div className="board-mobile" aria-label="Swipe through charts">
       {ordered.map(item => <div className="board-mobile-tile" key={item.i}>{children(item.i)}</div>)}
     </div> : mounted && width > 0 ? <GridLayout width={width} layout={layout}
-      gridConfig={{ cols: 12, rowHeight: 57, margin: [10, 10], containerPadding: [0, 0] }}
+      gridConfig={{ cols: 12, rowHeight: 50, margin: [20, 16], containerPadding: [0, 0] }}
       dragConfig={{ handle: '.board-grip', cancel: 'a,button,summary' }}
       resizeConfig={{ handles: ['ne', 'nw', 'se', 'sw'] }}
       onDragStop={items => save(items)}

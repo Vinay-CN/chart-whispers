@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic'
 import { useState, useSyncExternalStore } from 'react'
 import { fromRow, toRow, type LevelRow, type WorkspaceData } from '../lib/db/levels'
 import { demoRevision, normalizeLevel, type Instrument, type SavedLevel, type Template } from '../lib/workspace/model'
+import type { Activity } from '../lib/workspace/activity'
 import { Dashboard } from './dashboard'
 import { Levels } from './levels'
 import type { Board, Frame } from '../lib/workspace/board'
@@ -48,10 +49,10 @@ function readDemo(cache: string | null, fallback: WorkspaceData): WorkspaceData 
   }
 }
 
-export function Workspace({ demo, screen, initial, config, userId, catalog, add, boards, instrument, frame }: {
+export function Workspace({ demo, screen, initial, config, userId, catalog, add, boards, instrument, frame, activity }: {
   demo: boolean; screen: 'levels' | 'dashboard' | 'board' | 'chart'; initial: WorkspaceData; userId?: string
   config: { url: string; key: string } | null; catalog: Instrument[]; add?: boolean
-  boards: Board[]; instrument?: Instrument; frame: Frame
+  boards: Board[]; instrument?: Instrument; frame: Frame; activity?: Activity
 }) {
   const cache = useSyncExternalStore(subscribe, read, server)
   const ready = useSyncExternalStore(noop, hydrated, hydrating)
@@ -128,14 +129,13 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
 
   return (
     <main className="shell">
-      {demo && <p className="demo-note">Demo mode · Approximate prices</p>}
       {message && <p className="flash" role="status">{message}</p>}
       {screen === 'levels' && (ready ? <Levels {...{ catalog, persist, remove, saveTemplate, run, busy }}
         levels={data.levels} templates={data.templates} add={!!add} /> : <h1>Levels</h1>)}
       {screen === 'board' && (ready ? <WatchBoard {...{ catalog, demo, userId, database }}
         levels={data.levels} initialBoards={boards} initialMode={data.distanceMode} threshold={data.approachPct} /> : <h1>Watch Board</h1>)}
       {screen === 'chart' && instrument && <FullChart {...{ instrument, demo, frame }} levels={data.levels} />}
-      {screen === 'dashboard' && <Dashboard levels={data.levels} {...{ catalog, demo, setMode, busy, persist, remove, run }}
+      {screen === 'dashboard' && activity && <Dashboard levels={data.levels} {...{ catalog, demo, activity, setMode, busy, persist, remove, run }}
         mode={data.distanceMode} threshold={data.approachPct} />}
     </main>
   )

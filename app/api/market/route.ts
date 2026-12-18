@@ -37,6 +37,7 @@ export async function POST(request: Request) {
   const symbols = [...new Set(series.map(row => row.symbol))]
   const now = data.demo ? demoTime : Date.now()
   const snapshot: MarketSnapshot = { now, quotes: {}, candles: {}, expiry: {}, degraded: false }
+  const quotesOnly = data.quotesOnly === true
   const scanOnly = data.scanOnly === true
   const atrBySeries: Record<string, number | null> = {}
   if (scanOnly) snapshot.atrBySeries = atrBySeries
@@ -54,13 +55,13 @@ export async function POST(request: Request) {
       provider.getLtp(symbols).then(quotes => { snapshot.quotes = quotes }, () => { snapshot.degraded = true })
     for (const symbol of symbols) snapshot.expiry[symbol] = data.demo ? '2026-12-29' :
       'getExpiry' in provider ? provider.getExpiry?.(symbol) : undefined
-    if (data.demo) {
+    if (!quotesOnly && data.demo) {
       await Promise.all(series.map(async ({ key, symbol, frame }) => {
         const bars = demoHistory.get(key) ?? await provider.getCandles(symbol, frame, new Date(now - historyDays[frame] * day), new Date(now))
         demoHistory.set(key, bars)
         put(key, frame, bars)
       }))
-    } else {
+    } else if (!quotesOnly) {
       const due = series.filter(row => (history.get(row.key)?.expires ?? 0) <= now)
         .sort((a, b) => (history.get(a.key)?.expires ?? 0) - (history.get(b.key)?.expires ?? 0))
       const first = due[0]

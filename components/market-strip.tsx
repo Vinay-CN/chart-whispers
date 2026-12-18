@@ -1,0 +1,35 @@
+'use client'
+
+import { acceptQuote, marketOpen } from '../lib/core'
+import { toCoreQuote } from '../lib/providers/types'
+import { formatChange, formatNumber, marketTone } from './market-format'
+import { useMarket } from './use-market'
+
+const indices = [
+  ['NIFTY', 'NIFTY 50'], ['BANKNIFTY', 'BANK NIFTY'],
+  ['FINNIFTY', 'FIN NIFTY'], ['MIDCPNIFTY', 'MIDCAP SELECT'],
+] as const
+const indexSeries = indices.map(([symbol]) => symbol + ':1D')
+const time = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: true })
+
+export function MarketStrip({ demo }: { demo: boolean }) {
+  const { market, now } = useMarket(demo, indexSeries, 'quotes')
+  return <div className="market-strip"><div className="market-strip-inner" aria-label="Market indices">
+    {indices.map(([symbol, name]) => {
+      const quote = market?.quotes[symbol]
+      const accepted = quote && acceptQuote(toCoreQuote(quote), now)
+      const change = accepted && quote.previousClose && quote.previousClose > 0
+        ? (accepted.price / quote.previousClose - 1) * 100 : undefined
+      return <div className="market-index" key={symbol}>
+        <span className="market-index-name">{name}</span>
+        <strong>{accepted ? formatNumber(accepted.price) : '—'}</strong>
+        {change !== undefined && <span className={'market-' + marketTone(change)}>{formatChange(change)}</span>}
+      </div>
+    })}
+    <div className="market-context">
+      {demo && 'Demo prices'}{demo && now > 0 && ' · '}
+      {now > 0 && <><span className={marketOpen(now) ? 'market-up' : ''}>{marketOpen(now) ? 'Market open' : 'Market closed'}</span>
+        {' · '}<time dateTime={new Date(now).toISOString()}>{time.format(now)} IST</time></>}
+    </div>
+  </div></div>
+}

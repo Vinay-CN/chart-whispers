@@ -1,10 +1,10 @@
-const CACHE = 'chart-whispers-shell-4'
+const CACHE = 'chart-whispers-shell-5'
 const demoPages = new Set(['/demo/dashboard', '/demo/levels', '/demo/board', '/demo/alerts'])
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE)
-    await cache.add('/offline.html')
+    await cache.addAll(['/offline.html', '/fonts/InterVariable.woff2'])
     await Promise.allSettled([...demoPages].map(async path => {
       const response = await fetch(path, { credentials: 'omit' })
       if (!response.ok || response.redirected) return
@@ -41,7 +41,7 @@ self.addEventListener('fetch', event => {
           await cache.match('/offline.html') || Response.error()
       }
     })())
-  } else if (url.pathname.startsWith('/_next/static/') || /^\/icon-(192|512)\.png$/.test(url.pathname)) {
+  } else if (url.pathname.startsWith('/_next/static/') || url.pathname === '/fonts/InterVariable.woff2' || /^\/icon-(192|512)\.png$/.test(url.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE)
       const hit = await cache.match(request)

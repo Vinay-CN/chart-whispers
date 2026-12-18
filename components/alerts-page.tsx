@@ -23,7 +23,6 @@ export async function AlertsPage({ demo }: { demo: boolean }) {
   }
 
   return <main className="shell stack">
-    {demo && <p className="demo-note">Demo mode · Approximate prices</p>}
     <h1>Alerts</h1>
     {unavailable ? <p className="panel" role="status">Alert history is unavailable.</p>
       : entries.length === 0 ? <p className="panel">{demo ? 'The demo has no alert history.' : 'No alerts yet.'}</p>

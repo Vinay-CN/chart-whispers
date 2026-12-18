@@ -11,6 +11,8 @@
 | 2026-12-17 | Codex CLI | GPT-6.2 Sol | Medium | Diagnose the local entry point and verify navigation in the browser. | Update the scaffold checkout and add a useful home and shared navigation. | Fast-forwarded local main past the title-only scaffold. Playwright verified Try demo mode opens the seeded Dashboard. The shared header was carried forward into the owner-feedback change. | [#55](https://github.com/Vinay-CN/chart-whispers/issues/55) |
 | 2026-12-18 | Codex CLI | GPT-6.2 Sol | High | Owner usage exposed issues across provider data, Dashboard edits, and responsive layouts. | Implement owner-feedback issue #55 with actual level prices, rounded demo anchors, and a less crowded workspace. | 224 catalog prices seeded. All 38 Vitest tests and 13 production Playwright tests passed, including four after captures. Four baseline captures were taken before the UI changes. Production build, typecheck, and lint passed. Signed-in email and live alert delivery were outside this verification. | [#55](https://github.com/Vinay-CN/chart-whispers/issues/55) |
 
+| 2026-12-18 | Codex CLI | GPT-6.2 Sol | High | Match three responsive mockups while preserving scan rules, chart overlays, and layout persistence. | The owner mocked up the target screens with Claude in [docs/design](../design/README.md). Codex implemented the redesign. | 38 Vitest tests and 14 production Playwright checks passed, including three mockup captures. The browser suite exercised search, filters, chart navigation, level editing, board drag/resize and persistence, mobile layout, and offline demo reload. Lint, typecheck, and build passed. | [#57](https://github.com/Vinay-CN/chart-whispers/issues/57) |
+
 ## Screenshots
 
 ![Vitest V8 report for lib/core](screenshots/04-core-coverage.png)
@@ -27,6 +29,14 @@
 | Dashboard mobile | [Before](screenshots/ux-before-after/before-dashboard-mobile.png) | [After](screenshots/ux-before-after/after-dashboard-mobile.png) |
 | Watch Board desktop | [Before](screenshots/ux-before-after/before-board-desktop.png) | [After](screenshots/ux-before-after/after-board-desktop.png) |
 | Watch Board mobile | [Before](screenshots/ux-before-after/before-board-mobile.png) | [After](screenshots/ux-before-after/after-board-mobile.png) |
+
+### Approved mockup comparisons
+
+| View | Owner’s Claude mockup | Codex implementation |
+|---|---|---|
+| Dashboard desktop | [Target](../design/dashboard-desktop.png) | [Capture](screenshots/redesign/dashboard-desktop.png) |
+| Watch Board desktop | [Target](../design/watchboard-desktop.png) | [Capture](screenshots/redesign/watchboard-desktop.png) |
+| Dashboard mobile | [Target](../design/dashboard-mobile.png) | [Capture](screenshots/redesign/dashboard-mobile.png) |
 
 ## Notes
 
