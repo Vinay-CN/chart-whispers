@@ -3,7 +3,7 @@ import { boundsAt, initialState, revise, type Level, type Timeframe } from '../c
 export const timeframes = ['5m', '15m', '1h', '1D', '1W'] as const
 export const timeframeLabel = (value: Timeframe) => value === '1d' ? '1D' : value === '1w' ? '1W' : value
 export type SavedLevel = Level & {
-  symbol: string; label: string; notes: string; tags: string[]; lastReviewedAt?: string | null
+  symbol: string; label: string; notes: string; tags: string[]; lastReviewedAt?: string | null; createdAt?: string
   sourceTimeframe?: Timeframe | null
 }
 export type Template = { id: string; name: string; levels: SavedLevel[] }

@@ -1,5 +1,5 @@
-const CACHE = 'chart-whispers-shell-5'
-const demoPages = new Set(['/demo/dashboard', '/demo/levels', '/demo/board', '/demo/alerts'])
+const CACHE = 'chart-whispers-shell-6'
+const demoPages = new Set(['/demo/dashboard', '/demo/levels', '/demo/board', '/demo/alerts', '/demo/stats'])
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {

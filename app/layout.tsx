@@ -21,7 +21,15 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body><SiteHeader catalog={searchCatalog} />{children}<ServiceWorker /></body>
+      <body>
+        <SiteHeader catalog={searchCatalog} />
+        {children}
+        <footer className="site-credit">
+          <a href="https://www.tradingview.com/">Charts by TradingView</a>
+          <span>TradingView Lightweight Charts™ · © 2025 TradingView, Inc.</span>
+        </footer>
+        <ServiceWorker />
+      </body>
     </html>
   )
 }

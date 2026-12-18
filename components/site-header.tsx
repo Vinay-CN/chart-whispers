@@ -12,6 +12,7 @@ const routes = [
   { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { path: '/board', label: 'Watch Board', icon: 'board' },
   { path: '/levels', label: 'Levels', icon: 'levels' },
+  { path: '/stats', label: 'Stats', icon: 'stats' },
   { path: '/alerts', label: 'Alerts', icon: 'alerts' },
 ] as const
 

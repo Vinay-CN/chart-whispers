@@ -3,6 +3,7 @@
 @import "./theme.css";
 @import "./workspace.css";
 @import "./chart.css";
+@import "./stats.css";
 
 body { margin: 0; color: var(--ink); background: var(--bg); font-size: 15px; }
 a { color: var(--accent); }

@@ -29,9 +29,18 @@
   --danger: var(--down-ink);
   --purple: #5056A5;
   --purple-bg: #EEEFF9;
-  --chart-reference: #697C90;
-  --chart-pivot: #625CB2;
-  --chart-oi: #8256A7;
+  --chart-bg: #131416;
+  --chart-text: #B2B5BE;
+  --chart-grid: #202226;
+  --chart-axis: #2B2D31;
+  --chart-crosshair: #777B86;
+  --chart-reference: #797D88;
+  --chart-up: #4CB68B;
+  --chart-down: #EB6A55;
+  --chart-volume-up: rgba(76, 182, 139, 0.4);
+  --chart-volume-down: rgba(235, 106, 85, 0.4);
+  --chart-support-zone: rgba(76, 182, 139, 0.12);
+  --chart-resistance-zone: rgba(235, 106, 85, 0.12);
   --backdrop: rgb(14 17 22 / 42%);
   --radius: 16px;
   --pill: 999px;
@@ -61,8 +70,5 @@
   --warning-bg: #422F20;
   --purple: #BEB7FF;
   --purple-bg: #302A4F;
-  --chart-reference: #A4B6C9;
-  --chart-pivot: #ACA9F7;
-  --chart-oi: #C89BE9;
   --shadow: 0 1px 2px rgb(0 0 0 / 12%), 0 4px 16px rgb(0 0 0 / 13%);
 }

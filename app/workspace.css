@@ -215,7 +215,7 @@ body:has(.watch-board) { background: var(--surface); }
   .header-inner { padding-inline: 16px; gap: 8px; min-height: 63px; }
   .header-inner nav {
     z-index: 10; position: fixed; inset: auto 0 0; background: var(--bg); border-top: 1px solid var(--line);
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 7px 4px calc(7px + env(safe-area-inset-bottom, 0px));
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 7px 4px calc(7px + env(safe-area-inset-bottom, 0px));
   }
   .header-inner nav a { min-height: 47px; place-content: center; justify-items: center; gap: 4px; border: 0; font-size: 11px; }
   .nav-icon, .nav-short, .mobile-header-title { display: block; }
