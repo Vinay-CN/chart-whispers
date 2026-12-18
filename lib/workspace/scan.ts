@@ -1,4 +1,4 @@
-import { acceptQuote, atr, rankStocks, scan, type Timeframe } from '../core'
+import { acceptQuote, atr, boundsAt, positive, rankStocks, scan, type Timeframe } from '../core'
 import { toCoreQuote } from '../providers/types'
 import type { WorkspaceData } from '../db/levels'
 import type { MarketSnapshot } from './market'
@@ -45,10 +45,15 @@ export function scanRows(levels: readonly SavedLevel[], catalog: Instrument[], m
       atrs ? tf => atrs.get(timeframeLabel(tf)) ?? null : undefined)
     const chip = result.filters.broke_out_today ? 'Broke out' : result.filters.broke_down_today ? 'Broke down' :
       result.filters.in_zone ? 'In zone' : result.approaching ? 'Approaching' : 'Watching'
+    const accepted = acceptQuote(quote, now)
+    const level = levels.find(level => level.id === result.nearest?.id)
+    const bounds = accepted && level ? boundsAt(level, accepted.at) : null
+    const change = accepted && raw?.previousClose !== undefined && positive(raw.previousClose)
+      ? (accepted.price / raw.previousClose - 1) * 100 : undefined
     return {
       ...instrument, levels, result, chip, distance: result.nearest?.distance ?? Infinity,
-      level: levels.find(level => level.id === result.nearest?.id),
-      price: acceptQuote(quote, now)?.price, expiry: market?.expiry[instrument.symbol],
+      level, change, price: accepted?.price, quoteAt: accepted?.at, expiry: market?.expiry[instrument.symbol],
+      side: bounds && accepted ? accepted.price > bounds.high ? 'up' : accepted.price < bounds.low ? 'down' : 'flat' : 'flat',
     }
   }))
 }

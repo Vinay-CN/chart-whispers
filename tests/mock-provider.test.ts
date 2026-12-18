@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { MockProvider, readSymbolUniverse } from '../lib/providers/mock-provider'
+import { MockProvider, readMockSeedPrices, readSymbolUniverse } from '../lib/providers/mock-provider'
 import { oiLevels } from '../lib/core'
 import { time } from './core/fixtures'
 
@@ -14,8 +14,13 @@ it('quotes every catalog stock and index independently of request order and repe
   expect(Object.keys(quotes)).toHaveLength(universe.length)
   expect(universe.filter(row => row.instrument_type === 'index')).toHaveLength(6)
   for (const symbol of symbols) expect(quotes[symbol]).toEqual({
-    price: expect.any(Number), timestamp: at, quote_time_source: 'fetch',
+    price: expect.any(Number), previousClose: expect.any(Number), timestamp: at, quote_time_source: 'fetch',
   })
+  const anchors = readMockSeedPrices()
+  expect([...anchors.keys()].sort()).toEqual([...symbols].sort())
+  for (const symbol of symbols) expect(Math.abs(quotes[symbol]!.price / anchors.get(symbol)! - 1)).toBeLessThan(0.05)
+  const daily = await a.getCandles('NIFTY', '1D', new Date(time('2026-12-16', '09:15')), new Date(at))
+  expect(quotes.NIFTY?.previousClose).toBe(daily.at(-1)?.close)
   expect(await b.getLtp([...symbols].reverse())).toEqual(quotes)
   expect(await a.getLtp(['UNKNOWN'])).toEqual({})
   const next = new MockProvider(universe, 42, () => at + 60_000)

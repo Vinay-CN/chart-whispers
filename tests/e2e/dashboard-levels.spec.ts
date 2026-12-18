@@ -1,0 +1,20 @@
+import { expect, test } from '@playwright/test'
+
+test('Dashboard exposes all level prices and edits and deletes from the expanded row', async ({ page }) => {
+  await page.goto('/demo/dashboard')
+  const row = page.getByTestId('symbol-RELIANCE')
+  await expect(row.getByTestId('ltp')).toHaveText(/₹1,[0-9]{3}\.\d\d/)
+  await expect(row).toContainText(/S1 ₹[\d,]+\.\d\d/)
+  await expect(row).toContainText(/R2 ₹[\d,]+(?:\.\d+)?–[\d,]+/)
+  await expect(row.getByText(/^[+-]\d+\.\d{2}%$/)).toBeVisible()
+  await row.getByText('All levels (4)', { exact: true }).click()
+  await row.getByRole('button', { name: 'Edit S2', exact: true }).click()
+  await row.getByLabel('Price', { exact: true }).fill('1200.50')
+  await row.getByRole('button', { name: 'Save level' }).click()
+  await expect(row.locator('.level-chips')).toContainText('S2 ₹1,200.50')
+  page.once('dialog', dialog => dialog.accept())
+  await row.getByRole('button', { name: 'Delete S2', exact: true }).click()
+  await expect(row).not.toContainText('S2')
+  await page.reload()
+  await expect(row.getByText('All levels (3)', { exact: true })).toBeVisible()
+})

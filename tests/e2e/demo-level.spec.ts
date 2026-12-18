@@ -9,7 +9,7 @@ test('demo level survives navigation and is ranked at the correct distance', asy
   const expectedDistance = ((price - level) / price * 100).toFixed(2) + '%'
 
   await page.goto('/')
-  await page.getByRole('link', { name: 'Open demo' }).click()
+  await page.getByRole('link', { name: 'Try demo mode' }).click()
   await page.getByRole('link', { name: 'Add level' }).click()
   await page.getByLabel('Symbol', { exact: true }).fill('ABB')
   await page.getByLabel('Label', { exact: true }).fill('Demo support')
@@ -22,9 +22,13 @@ test('demo level survives navigation and is ranked at the correct distance', asy
   if (process.env.PLAYWRIGHT_EVIDENCE === '1') await page.screenshot({ path: 'test-results/demo-dashboard.png', fullPage: true })
   await expect(row).toContainText('Demo support')
   await expect(row).toContainText('Capital Goods')
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
   await page.getByLabel('Distance unit').selectOption('atr')
+  await page.getByRole('button', { name: 'Done' }).click()
   await expect(row.getByTestId('distance')).toHaveText(/^[0-9.]+ ATR$/)
+  await page.getByRole('button', { name: 'Filters', exact: true }).click()
   await page.getByLabel('Distance unit').selectOption('percent')
+  await page.getByRole('button', { name: 'Done' }).click()
   await page.reload()
   await expect(row.getByTestId('distance')).toHaveText(expectedDistance)
   await page.getByRole('button', { name: /toggle light or dark/i }).click()
@@ -32,11 +36,12 @@ test('demo level survives navigation and is ranked at the correct distance', asy
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(row).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+  expect(await page.getByRole('navigation', { name: 'Workspace' }).evaluate(nav => getComputedStyle(nav).position)).toBe('fixed')
 })
 
 test('demo edit increments only material revisions and copies and reviews levels', async ({ page }) => {
   await page.goto('/demo/levels')
-  const card = page.locator('article').filter({ hasText: 'RELIANCE' })
+  const card = page.locator('article').filter({ has: page.getByRole('heading', { name: 'RELIANCE · S1', exact: true }) })
   await card.getByRole('button', { name: 'Edit', exact: true }).click()
   await page.getByLabel('Notes').fill('Reviewed near the open')
   await page.getByRole('button', { name: 'Save level' }).click()

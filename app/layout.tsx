@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { ServiceWorker } from '../components/service-worker'
+import { SiteHeader } from '../components/site-header'
 
 export const metadata: Metadata = {
   title: 'Chart Whispers',
@@ -17,7 +18,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}<ServiceWorker /></body>
+      <body><SiteHeader />{children}<ServiceWorker /></body>
     </html>
   )
 }
