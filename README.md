@@ -56,8 +56,10 @@ process for the locally hosted live workspace so requests share the broker quota
 
 Run `npm run snapshot:prices` to save the latest completed session's Angel One closes
 into the ignored `data/demo-price-snapshot.csv`. The download is paced and can take several
-minutes for the full catalog. Restart Next.js to pick up the snapshot. The demo falls back
-to the committed sample prices for missing symbols and works without a broker account.
+minutes for the full catalog. Restart the dev server to pick up the snapshot. For a
+production build, run `npm run build` again before `npm start` so the seeded levels use
+the new prices too. The demo falls back to the committed sample prices for missing
+symbols and works without a broker account.
 
 For a local RLS check with Docker running, run `npx supabase start`, apply the migrations
 with `npx supabase migration up --local`, then run
