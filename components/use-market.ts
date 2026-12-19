@@ -1,14 +1,15 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { PriceQuote } from '../lib/providers/types'
 import type { MarketSnapshot } from '../lib/workspace/market'
 
-const delay = 3000
-
 export function useMarket(demo: boolean, series: readonly string[], view: 'scan' | 'history' | 'chart' | 'quotes' = 'scan') {
-  const requestBody = JSON.stringify({ demo, series: [...new Set(series)].sort(), historyOnly: view === 'history', scanOnly: view === 'scan', quotesOnly: view === 'quotes' })
+  const requestBody = JSON.stringify({ demo, series: [...new Set(series)].sort(), historyOnly: view === 'history', scanOnly: view === 'scan', quotesOnly: view === 'quotes', chart: view === 'chart' })
   const storageKey = view === 'scan' ? 'chart-whispers:demo-market' : view === 'quotes' ? 'chart-whispers:demo-indices' : 'chart-whispers:demo-charts'
   const hasSeries = series.length > 0
+  const streamSymbol = view === 'chart' ? series[0]?.split(':')[0] : undefined
+  const latestStream = useRef<{ symbol: string; quote: PriceQuote; heardAt: number } | null>(null)
   const [result, setResult] = useState<{ requestBody: string; snapshot: MarketSnapshot } | null>(null)
   const [clock, setClock] = useState(0)
   const [failure, setFailure] = useState('')
@@ -31,6 +32,11 @@ export function useMarket(demo: boolean, series: readonly string[], view: 'scan'
         if (abort.signal.aborted) return
         lastReceived = Date.now()
         lastServerTime = snapshot.now
+        const tick = latestStream.current
+        if (snapshot.isOpen && streamSymbol && tick?.symbol === streamSymbol &&
+          tick.quote.timestamp > (snapshot.quotes[streamSymbol]?.timestamp ?? 0)) {
+          snapshot.quotes[streamSymbol] = { ...tick.quote, previousClose: snapshot.quotes[streamSymbol]?.previousClose }
+        }
         setResult({ requestBody, snapshot })
         setClock(snapshot.now)
         setFailure('')
@@ -48,12 +54,43 @@ export function useMarket(demo: boolean, series: readonly string[], view: 'scan'
           } catch {}
         }
       } finally {
-        if (retry && !abort.signal.aborted) timer = setTimeout(load, delay)
+        if (retry && !abort.signal.aborted) timer = setTimeout(load, demo ? 3000 : view === 'chart' &&
+          Date.now() - (latestStream.current?.heardAt ?? 0) > 5000 ? 2000 : 5000)
       }
     }
     if (hasSeries) void load()
     return () => { abort.abort(); clearTimeout(timer); clearInterval(clockTimer) }
-  }, [demo, view, hasSeries, requestBody, storageKey])
+  }, [demo, view, hasSeries, requestBody, storageKey, streamSymbol])
   const market = result?.requestBody === requestBody ? result.snapshot : null
+  const canStream = !demo && market?.provider === 'angel' && market.isOpen === true
+  useEffect(() => {
+    if (!canStream || !streamSymbol) return
+    let retry: ReturnType<typeof setTimeout>
+    let source: EventSource | undefined
+    function start(symbol: string) {
+      source = new EventSource('/api/market-stream?symbol=' + encodeURIComponent(symbol))
+      source.onmessage = event => {
+        const quote: PriceQuote = JSON.parse(event.data)
+        latestStream.current = { symbol, quote, heardAt: Date.now() }
+        setResult(current => {
+          if (current?.requestBody !== requestBody || !current.snapshot.isOpen) return current
+          const previous = current.snapshot.quotes[symbol]
+          if (previous && previous.timestamp > quote.timestamp) return current
+          return { ...current, snapshot: { ...current.snapshot, lastTickAt: quote.timestamp,
+            quotes: { ...current.snapshot.quotes, [symbol]: { ...quote, previousClose: previous?.previousClose } } } }
+        })
+      }
+      source.onerror = () => {
+        source?.close()
+        retry = setTimeout(() => start(symbol), 12_000)
+      }
+    }
+    start(streamSymbol)
+    return () => {
+      source?.close()
+      clearTimeout(retry)
+      latestStream.current = null
+    }
+  }, [canStream, requestBody, streamSymbol])
   return { market, now: demo || view === 'history' ? market?.now ?? 0 : clock, error: failure === requestBody }
 }

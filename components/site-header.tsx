@@ -18,7 +18,7 @@ const routes = [
 
 export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | 'name'>[] }) {
   const pathname = usePathname()
-  const privatePage = routes.some(route => pathname === route.path) || pathname.startsWith('/chart/')
+  const privatePage = routes.some(route => pathname === route.path) || pathname.startsWith('/chart/') || pathname === '/status'
   const demo = pathname.startsWith('/demo/')
   const mobileDashboard = pathname.endsWith('/dashboard')
   const prefix = privatePage ? '' : '/demo'
@@ -75,7 +75,7 @@ export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | '
       <details className="account-menu"><summary aria-label="Account and appearance" title="Account and appearance"><UiIcon name="user" /></summary>
         <div className="account-popover">
           <button type="button" aria-label="Toggle light or dark theme" onClick={toggleTheme}>Toggle theme</button>
-          {privatePage ? <form action={signOut}><button>Sign out</button></form> : <Link href="/login">Sign in</Link>}
+          {privatePage ? <><Link href="/status">Market data status</Link><form action={signOut}><button>Sign out</button></form></> : <Link href="/login">Sign in</Link>}
         </div>
       </details>
       <dialog ref={search} className="search-dialog panel" aria-label="Search symbols" onClick={event => {

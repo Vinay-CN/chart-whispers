@@ -22,7 +22,7 @@ See the [decision flow](diagrams.md). Run `npm test -- --coverage` for the core 
 
 The mock uses a seeded intraday random walk per symbol and IST session. Quotes and completed candle closes share that series. Weekly candles aggregate completed daily bars. The option chain is synthetic.
 
-The Angel adapter builds an in-memory symbol-to-instrument cache from the public scrip master on startup. It matches stocks to NSE cash `-EQ` instruments and indices to NSE index records. Unmapped instruments and unfetched quotes are omitted. A fresh TOTP starts a session on the first request, on a new IST date, or after a session error. Each expired read is retried once.
+The Angel adapter streams the public scrip master on the server and caches the selected instruments on disk. It attempts one download per exchange date and warns when it falls back to the previous file. It matches stocks to NSE cash `-EQ` instruments and indices to NSE index records, then tries exact signed-in NSE search for missing instruments. Unresolved entries and unfetched quotes remain unavailable. It generates a fresh TOTP on the first request, on a new IST date, or after a session error. Each expired read is retried once. Rate limits trigger bounded backoff.
 
 FULL quotes use batches of at most 50 instruments at one request per second. Timestamp precedence is exchange trade time, exchange feed time, then local response time when both exchange fields are absent. `toCoreQuote` preserves provenance for D1. Historical requests use the documented date-window limits and convert broker opening timestamps into session-aware closes. Weekly bars aggregate daily history.
 
@@ -34,12 +34,13 @@ The adapter assembles OI from FULL quotes for listed NFO contracts. If any contr
 
 - Open `/demo/dashboard` for an anonymous workspace with seeded levels and a fixed MockProvider market snapshot. Demo levels, templates, distance mode and the last demo snapshot stay in the browser.
 - Signed-in routes validate the Supabase user on the server. CRUD runs through the browser’s authenticated Supabase client under the existing RLS policies. The database handles signed-in level revisions. Demo revision changes use the same material fields through the core helper. Authenticated market requests fetch from the server provider.
-- The dashboard requests only symbol/timeframe pairs with active levels. It uses the core for quote freshness, nearest-level ranking, distance, ATR and filters. Live candle history fills incrementally under the broker rate limit. The expiry badge uses the next listed future when available, while lot sizes come from the dated catalog.
+- The dashboard requests symbol/timeframe pairs with active levels. The server refreshes requested quotes in a shared process cache every five seconds and retains candles by symbol/timeframe. The core applies D1 freshness, nearest-level ranking, distance, ATR and filters. Outside the configured NSE session, the server caches completed daily closes separately from live quotes. The expiry badge uses the next listed future when available, while lot sizes come from the dated catalog.
+- A full symbol chart subscribes to the authenticated quote stream. The server holds the broker WebSocket and forwards the sanitized quote through server-sent events. The chart polls every two seconds while ticks are unavailable. The signed-in `/status` page reports connection, cache and mapping health.
 - The production service worker caches public demo pages and application assets. Signed-in pages and responses stay out of the service worker cache. Live account edits require connectivity.
 
 ### Supabase setup
 
-Apply the repository migrations, enable email authentication, and set `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` and `NEXT_PUBLIC_APP_URL`. Allow the app’s `/auth/callback` URL under Supabase Auth redirect URLs. The default PKCE magic link works in the browser where it was requested. For links opened on a different device, configure the email template to pass `{{ .TokenHash }}` as `token_hash` to the app’s `/auth/callback` route.
+Follow the [Go live setup](../README.md#go-live) to apply migrations and configure email auth with the publishable key. The app validates the user's session and queries under RLS. The default PKCE magic link works in the browser where it was requested. For links opened on a different device, configure the email template to pass `{{ .TokenHash }}` as `token_hash` to the app’s `/auth/callback` route.
 
 The demo works without these environment variables. To test the production PWA locally, run `npm run build` and then `PLAYWRIGHT_PRODUCTION=1 npm run test:e2e`.
 
@@ -47,7 +48,7 @@ The demo works without these environment variables. To test the production PWA l
 
 Dashboard and Watch Board share the same scan and filter controls. The scanner receives quotes, the latest completed candle, and ATR per active level timeframe. This avoids downloading full histories for the entire watch list. The chart timeframe controls visible candles. Break filters and ATR continue to use each saved level’s timeframe.
 
-The board paginates before opening any charts. The 2 × 2 and 3 × 3 presets show up to 4 and 9 cards. The 4 × 4 and free layouts show up to 16. Only symbols on the page request chart histories and optional OI. The browser opens each chart canvas on intersection and limits live polling to one request per channel every three seconds. On phones the page becomes a vertical swipe list with no drag handles.
+The board paginates before opening any charts. The 2 × 2 and 3 × 3 presets show up to 4 and 9 cards. The 4 × 4 and free layouts show up to 16. Only symbols on the page request chart histories and optional OI. The browser opens each chart canvas on intersection and polls the shared live snapshot every five seconds. On phones the page becomes a vertical swipe list with no drag handles.
 
 Saved boards store filters and chart coordinates in the existing RLS-protected `boards` table. A browser draft retains in-progress rearrangements across reloads. Saving makes a named snapshot available to signed-in devices. Demo named boards and drafts both use local storage. A layout belongs to its preset and visible symbol group, so filtering to a different set does not erase the original arrangement.
 
@@ -69,7 +70,7 @@ Chart and Levels share the journal editor. Signed-in notes use the existing RLS-
 
 The home page directs an authenticated user to Dashboard and offers the public demo and email sign-in to other visitors. The shared header provides symbol search with the slash shortcut and becomes bottom navigation on phones. Its index strip requests quotes without candle histories. The same freshness checks apply to the Dashboard and index strip.
 
-`data/mock_seed_prices.csv` supplies one positive price anchor for each stock and index. Its rounded values are approximate demo data and will be replaced by a live-provider snapshot. The actual demo prices and previous closes are simulated by MockProvider. Demo levels follow that same quote series. For a price-scale check on major stocks and the index, see the [NSE quotes page](https://www.nseindia.in/?desc=Updates&symbol=RELIANCE&tstamp=130620202337) and the [Nifty 50 index page](https://niftyindices.com/indices/equity/broad-based-indices/NIFTY--50).
+`data/demo-price-baseline.csv` supplies one positive price anchor for each stock and index. Its rounded values are bundled demo data. The snapshot script overlays local Angel One closes from the latest completed session. The actual demo prices and previous closes are simulated by MockProvider. Demo levels follow that same quote series. For a price-scale check on major stocks and the index, see the [NSE quotes page](https://www.nseindia.in/?desc=Updates&symbol=RELIANCE&tstamp=130620202337) and the [Nifty 50 index page](https://niftyindices.com/indices/equity/broad-based-indices/NIFTY--50).
 
 Dashboard rows link to the full chart and position each accepted quote on a ladder of active levels. Status tabs share the core predicates with the Watch Board. The Breakouts tab includes both breakout directions. Expanded rows use the same editor and persistence path as Levels. The daily percentage compares an accepted quote with the provider's previous close when available.
 

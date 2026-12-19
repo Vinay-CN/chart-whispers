@@ -25,6 +25,8 @@ const ok = (data: unknown) => Response.json({ status: true, data })
 function setup() {
   let now = initial
   let expirations = 0
+  let unauthorized = false
+  let rateLimited = false
   let missingOi = false
   let loginCount = 0
   const requests: { at: number; tokens: string[]; auth?: string }[] = []
@@ -51,6 +53,14 @@ function setup() {
     expect(body.mode).toBe('FULL')
     const tokens = (body.exchangeTokens.NSE ?? body.exchangeTokens.NFO) as string[]
     requests.push({ at: now, tokens, auth: (init?.headers as Record<string, string>).Authorization })
+    if (unauthorized) {
+      unauthorized = false
+      return new Response(null, { status: 401 })
+    }
+    if (rateLimited) {
+      rateLimited = false
+      return new Response(null, { status: 429, headers: { 'Retry-After': '3' } })
+    }
     if (expirations > 0) {
       expirations--
       return Response.json({ status: false, errorcode: 'AG8002', message: 'Sensitive broker error' })
@@ -66,7 +76,7 @@ function setup() {
   }, stocks, { http, now: () => now, sleep: async ms => { now += ms } })
   return { provider, requests, candleRequests, logins: () => loginCount, loads: () => masterLoads,
     expire: (count = 1) => { expirations = count }, advance: (at: number) => { now = at },
-    omitOi: () => { missingOi = true } }
+    omitOi: () => { missingOi = true }, rejectHttp: () => { unauthorized = true }, limit: () => { rateLimited = true } }
 }
 
 it('resolves cash and index instruments at startup and paces batches of at most 50 symbols', async () => {
@@ -128,4 +138,41 @@ it('converts historical open stamps to completed closes and assembles OI by expi
 
 it('matches the RFC 6238 SHA-1 vector shortened to six digits', () => {
   expect(totp('GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', 59_000)).toBe('287082')
+})
+
+it('refreshes on HTTP 401 and honors Retry-After without creating another session', async () => {
+  const run = setup()
+  const provider = await run.provider
+  run.rejectHttp()
+  expect((await provider.getLtp(['S1'])).S1?.price).toBe(100)
+  expect(run.requests.map(row => row.auth)).toEqual(['Bearer session-1', 'Bearer session-2'])
+  run.limit()
+  expect((await provider.getLtp(['S1'])).S1?.price).toBe(100)
+  expect(run.requests[3].at - run.requests[2].at).toBeGreaterThanOrEqual(3000)
+  expect(run.logins()).toBe(2)
+})
+
+it('resolves a missing index only through an exact NSE cash lookup', async () => {
+  const index: Stock = { symbol: 'NIFTYFPI', name: 'Nifty India FPI 150', sector: 'Index',
+    instrument_type: 'index', angel_token: '', lot_size: 1 }
+  const searched: string[] = []
+  let now = initial
+  const http: typeof fetch = async (url, init) => {
+    const address = String(url)
+    if (address.endsWith('.json')) return Response.json(master)
+    if (address.endsWith('loginByPassword')) return ok({ jwtToken: 'session' })
+    const { searchscrip } = JSON.parse(String(init?.body))
+    searched.push(searchscrip)
+    return searchscrip === index.symbol
+      ? Response.json({ status: false, message: 'No data found' })
+      : ok([{ exchange: 'NFO', tradingsymbol: index.name, symboltoken: '111' },
+        { exchange: 'NSE', tradingsymbol: index.name, symboltoken: '99929999' }])
+  }
+  const provider = await AngelOneProvider.start({ key: 'key', client: 'client', pin: 'pin', secret: 'JBSWY3DPEHPK3PXP' },
+    [stocks[0], index], { http, now: () => now, sleep: async ms => { now += ms } })
+  expect(provider.missingSymbols).toEqual(['NIFTYFPI'])
+  await provider.connect()
+  expect(searched).toEqual([index.symbol, index.name])
+  expect(provider.missingSymbols).toEqual([])
+  expect(provider.tokenFor(index.symbol)).toBe('99929999')
 })

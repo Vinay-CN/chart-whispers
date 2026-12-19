@@ -1,5 +1,11 @@
 import { readSymbolUniverse } from '../providers/catalog'
 import { MockProvider } from '../providers/mock-provider'
+import { sessionDate, type Calendar } from '../core'
+import { configuredMarket } from '../providers/market-config'
+import { LiveQuotes } from '../providers/live-quotes'
+import { QuoteStream } from '../providers/quote-stream'
+import { AngelOneProvider } from '../providers/angel-one-provider'
+import type { PriceProvider } from '../providers/types'
 import { createPriceProvider } from '../providers'
 import { demoTime } from './market'
 import type { Instrument, SavedLevel } from './model'
@@ -9,10 +15,37 @@ export const instruments: Instrument[] = stocks.map(s => ({
   symbol: s.symbol, name: s.name, sector: s.sector, lot: s.lot_size, type: s.instrument_type ?? 'stock',
 }))
 export const demoProvider = new MockProvider(stocks, undefined, () => demoTime)
-let live: ReturnType<typeof createPriceProvider> | undefined
-export function liveProvider() {
-  live ??= createPriceProvider().catch(error => { live = undefined; throw error })
-  return live
+type Live = {
+  provider: PriceProvider
+  angel?: AngelOneProvider
+  calendar: Calendar
+  prices: LiveQuotes
+  stream?: QuoteStream
+}
+const shared = globalThis as typeof globalThis & {
+  chartWhispersLive?: { date: string; pending: Promise<Live> }
+}
+
+export function liveWorkspace() {
+  const date = sessionDate(Date.now())
+  if (shared.chartWhispersLive?.date !== date) {
+    const pending = Promise.resolve().then(async () => {
+      const calendar = configuredMarket()
+      const provider = await createPriceProvider()
+      const angel = provider instanceof AngelOneProvider ? provider : undefined
+      return { provider, angel, calendar, prices: new LiveQuotes(provider, calendar, Date.now, !process.env.VERCEL),
+        ...(angel ? { stream: new QuoteStream(angel, calendar) } : {}) }
+    }).catch(error => {
+      if (shared.chartWhispersLive?.pending === pending) shared.chartWhispersLive = undefined
+      throw error
+    })
+    shared.chartWhispersLive = { date, pending }
+  }
+  return shared.chartWhispersLive.pending
+}
+
+export async function liveProvider() {
+  return (await liveWorkspace()).provider
 }
 
 export async function sampleLevels(): Promise<SavedLevel[]> {

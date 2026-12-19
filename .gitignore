@@ -10,3 +10,9 @@ test-results/
 .env.*
 !.env.example
 *.tsbuildinfo
+
+.cache/
+supabase/.temp/
+supabase/.branches/
+data/demo-price-snapshot.csv
+data/demo-price-snapshot.csv.*

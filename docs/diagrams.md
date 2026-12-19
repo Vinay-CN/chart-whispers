@@ -34,8 +34,8 @@ flowchart LR
     Factory --> Angel[Angel One provider]
     Catalog[Local F&O catalog] --> Mock
     Catalog --> Angel
-    Master[Public scrip master] --> Angel
-    Angel --> Cache[In-process instrument cache]
+    Master[Public scrip master] --> Cache[Daily streamed instrument cache on disk]
+    Cache --> Angel
     Angel --> SmartAPI[SmartAPI session, quotes and candles]
     Mock --> Core[Core rules]
     Angel --> Core
@@ -52,7 +52,13 @@ flowchart LR
     Account --> Activity[Dashboard status events and outcomes with RLS]
     IndexStrip[Workspace index strip] -->|Quotes only| Market
     Account --> Market[Market route with demo and authenticated modes]
-    Market --> Provider[Server PriceProvider]
+    Market --> Cache[Server quote and candle caches]
+    Account --> Status[Signed-in provider status]
+    Status --> Cache
+    Cache --> Provider[Server PriceProvider]
+    Chart[Full symbol chart] --> Stream[Authenticated event stream]
+    Stream --> Socket[Server SmartAPI WebSocket]
+    Chart -->|Polling fallback| Market
     Mock --> Dashboard[Core-driven dashboard]
     Activity --> Dashboard
     Provider --> Dashboard

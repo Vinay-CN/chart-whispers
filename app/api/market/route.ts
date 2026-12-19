@@ -1,8 +1,9 @@
 import { serverSupabase } from '../../../lib/db/server'
-import { atr, day, latestClose } from '../../../lib/core'
-import { demoProvider, instruments, liveProvider } from '../../../lib/workspace/server'
+import { atr, day, latestClose, marketOpen } from '../../../lib/core'
+import { demoProvider, instruments, liveWorkspace } from '../../../lib/workspace/server'
 import { demoTime, type MarketSnapshot } from '../../../lib/workspace/market'
 import { timeframes } from '../../../lib/workspace/model'
+import { configuredMarket } from '../../../lib/providers/market-config'
 import type { Candle, PriceProvider } from '../../../lib/providers/types'
 
 export const runtime = 'nodejs'
@@ -36,23 +37,38 @@ export async function POST(request: Request) {
   })
   const symbols = [...new Set(series.map(row => row.symbol))]
   const now = data.demo ? demoTime : Date.now()
-  const snapshot: MarketSnapshot = { now, quotes: {}, candles: {}, expiry: {}, degraded: false }
+  const snapshot: MarketSnapshot = { now, provider: !data.demo && process.env.PRICE_PROVIDER === 'angel' ? 'angel' : 'mock', quotes: {}, candles: {}, expiry: {}, degraded: false }
   const quotesOnly = data.quotesOnly === true
   const scanOnly = data.scanOnly === true
   const atrBySeries: Record<string, number | null> = {}
   if (scanOnly) snapshot.atrBySeries = atrBySeries
   function put(key: string, frame: Frame, bars: Candle[]) {
     if (scanOnly) {
-      const bar = latestClose(bars, frame, now)
+      const bar = latestClose(bars, frame, now, snapshot.calendar)
       const newest = bar && bars.find(entry => entry.closeAt === bar.closeAt)
       snapshot.candles[key] = newest ? [newest] : []
-      atrBySeries[key] = atr(bars, frame, now)
+      atrBySeries[key] = atr(bars, frame, now, 14, snapshot.calendar)
     } else snapshot.candles[key] = bars.slice(-180)
   }
   try {
-    const provider = data.demo ? demoProvider : await liveProvider()
+    snapshot.calendar = data.demo ? undefined : configuredMarket()
+    snapshot.isOpen = marketOpen(now, snapshot.calendar)
+    const live = data.demo ? undefined : await liveWorkspace()
+    const provider = live?.provider ?? demoProvider
+    if (live?.angel) {
+      snapshot.warnings = [
+        ...(live.angel.masterStale ? ['Using a saved copy of the Angel One instrument master.'] : []),
+        ...(live.angel.missingSymbols.length ? ['Some catalog symbols are missing from the Angel One master.'] : []),
+      ]
+    }
     const prices = data.historyOnly === true ? Promise.resolve() :
-      provider.getLtp(symbols).then(quotes => { snapshot.quotes = quotes }, () => { snapshot.degraded = true })
+      (live ? live.prices.read(symbols, data.chart === true) : demoProvider.getLtp(symbols).then(quotes => ({ quotes, closedPrices: {} })))
+        .then(({ quotes, closedPrices }) => {
+          snapshot.quotes = quotes
+          snapshot.closedPrices = closedPrices
+          snapshot.lastTickAt = live?.prices.lastTickAt
+          if (live?.prices.error) snapshot.degraded = true
+        }, () => { snapshot.degraded = true })
     for (const symbol of symbols) snapshot.expiry[symbol] = data.demo ? '2026-12-29' :
       'getExpiry' in provider ? provider.getExpiry?.(symbol) : undefined
     if (!quotesOnly && data.demo) {

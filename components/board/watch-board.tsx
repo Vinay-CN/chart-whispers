@@ -77,11 +77,12 @@ export function OverlayControls({ overlays, onChange }: { overlays: Overlays; on
   </fieldset>
 }
 
-function Tile({ row, demo, filters, bars, daily, now, oi, oiError, database }: {
+function Tile({ row, demo, filters, bars, daily, now, oi, oiError, database, calendar }: {
   row: ScanRow; demo: boolean; filters: BoardFilters; bars?: Candle[]; daily?: Candle[]
   now: number; oi?: OiResult; oiError: boolean; database: SupabaseClient | null
+  calendar?: Parameters<typeof referenceLines>[4]
 }) {
-  const lines = useMemo(() => referenceLines(daily ?? [], now, filters.overlays, oi), [daily, now, filters.overlays, oi])
+  const lines = useMemo(() => referenceLines(daily ?? [], now, filters.overlays, oi, calendar), [daily, now, filters.overlays, oi, calendar])
   const recent = useMemo(() => bars?.slice(-64), [bars])
   const nearest = row.level && boundsAt(row.level, row.quoteAt ?? now)
   const nearPrice = nearest ? (nearest.low === nearest.high ? formatPrice(nearest.low) :
@@ -199,7 +200,7 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
   }
 
   function renderTile(symbol: string) {
-    return <Tile row={bySymbol.get(symbol)!} demo={demo} filters={filters} database={database}
+    return <Tile row={bySymbol.get(symbol)!} demo={demo} filters={filters} database={database} calendar={details.market?.calendar}
       bars={details.market?.candles[symbol + ':' + filters.timeframe]}
       daily={details.market?.candles[symbol + ':1D']} now={details.now || now} oi={details.oi[symbol]} oiError={details.oiError} />
   }
