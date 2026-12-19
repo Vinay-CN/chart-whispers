@@ -38,6 +38,16 @@ The adapter assembles OI from FULL quotes for listed NFO contracts. If any contr
 - A full symbol chart subscribes to the authenticated quote stream. The server holds the broker WebSocket and forwards the sanitized quote through server-sent events. The chart polls every two seconds while ticks are unavailable. The signed-in `/status` page reports connection, cache and mapping health.
 - The production service worker caches public demo pages and application assets. Signed-in pages and responses stay out of the service worker cache. Live account edits require connectivity.
 
+### Daily level review
+
+Open **Levels → Review** or use Cmd/Ctrl+K from a workspace screen. Review carries forward active levels for the selected timeframe. Progress counts symbols with saved active levels. A symbol needs attention until all of those levels have a review timestamp on the current IST date. Demo uses the fixed mock session. Empty rows remain available in All for first entry.
+
+The grid mounts a window of rows and accepts a rectangular spreadsheet paste at the focused cell. The paste box accepts a Symbol column followed by S1, S2, R1 and R2, reordered headers, or labelled text such as `RELIANCE S1: 1,400 R1: 1450–1460`. Blanks preserve saved values. The review CSV carries these four prices or zones for the selected timeframe. Use Saved levels for custom labels, duplicate labels, trendlines, role mismatches and full level CSVs. Review previews the affected rows before a batch save. Mark sector unchanged covers all pending symbols in that sector, including any hidden by search.
+
+Speed mode uses the same market route and chart as a full chart. The numbered keys select S1, S2, R1 and R2 in order. Click a chart price or press A for the selected reference. Suggestions use completed previous-day candles, pivots and CPR, current-expiry OI when available, and recent swings. A swing high must exceed the two completed highs on each side. A swing low must be below the two completed lows on each side. Enter saves the edits and advances, or skips an untouched row. U marks a row unchanged. Escape clears the draft.
+
+Apply [the review migration](../supabase/migrations/20261219000300_level_review.sql) before signed-in use. The authenticated `save_level_review` RPC checks row ownership via RLS, revision and active status in one transaction. A conflict rolls back the full sheet. It changes only prices and timestamps on existing levels, leaving notes, tags and checkpoint resets to the established D2 rules. Demo compares against browser storage immediately before writing the batch.
+
 ### Supabase setup
 
 Follow the [Go live setup](../README.md#go-live) to apply migrations and configure email auth with the publishable key. The app validates the user's session and queries under RLS. The default PKCE magic link works in the browser where it was requested. For links opened on a different device, configure the email template to pass `{{ .TokenHash }}` as `token_hash` to the app’s `/auth/callback` route.

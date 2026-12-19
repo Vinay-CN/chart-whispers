@@ -50,6 +50,13 @@ flowchart LR
     Account[Signed-in routes] --> Auth[Supabase magic link]
     Account --> RLS[Supabase levels and templates with RLS]
     Account --> Activity[Dashboard status events and outcomes with RLS]
+    Sheet[Review grid, paste or CSV] --> Preview[Review preview]
+    Preview --> Review[Core review changes]
+    Market --> Speed[Speed review chart and suggestions]
+    Speed --> Review
+    Review -->|Demo batch| Browser
+    Review -->|Authenticated batch| RPC[save_level_review transaction]
+    RPC --> RLS
     IndexStrip[Workspace index strip] -->|Quotes only| Market
     Account --> Market[Market route with demo and authenticated modes]
     Market --> Cache[Server quote and candle caches]

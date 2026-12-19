@@ -20,4 +20,4 @@ export async function proxy(request: NextRequest) {
   return response
 }
 
-export const config = { matcher: ['/', '/dashboard', '/levels', '/board', '/alerts', '/stats', '/chart/:path*', '/api/market', '/api/board-oi', '/api/backtest', '/api/market-stream', '/status'] }
+export const config = { matcher: ['/', '/dashboard', '/levels', '/review', '/board', '/alerts', '/stats', '/chart/:path*', '/api/market', '/api/board-oi', '/api/backtest', '/api/market-stream', '/status'] }

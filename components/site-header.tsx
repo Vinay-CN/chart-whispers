@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { usePathname, useRouter } from 'next/navigation'
 import { signOut } from '../app/login/actions'
 import type { Instrument } from '../lib/workspace/model'
 import { UiIcon } from './ui-icon'
@@ -26,7 +26,8 @@ function applyTheme(theme: 'dark' | 'light') {
 
 export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | 'name'>[] }) {
   const pathname = usePathname()
-  const privatePage = routes.some(route => pathname === route.path) || pathname.startsWith('/chart/') || pathname === '/status'
+  const router = useRouter()
+  const privatePage = routes.some(route => pathname === route.path) || pathname.startsWith('/chart/') || pathname === '/status' || pathname === '/review'
   const demo = pathname.startsWith('/demo/')
   const mobileDashboard = pathname.endsWith('/dashboard')
   const prefix = privatePage ? '' : '/demo'
@@ -56,6 +57,19 @@ export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | '
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
 
+  useEffect(() => {
+    if ((!demo && !privatePage) || pathname.endsWith('/review')) return
+    function paste(event: KeyboardEvent) {
+      if (event.key.toLowerCase() !== 'k' || !(event.metaKey || event.ctrlKey) || event.altKey ||
+        document.querySelector('dialog[open]') || event.defaultPrevented ||
+        (event.target instanceof HTMLElement && event.target.closest('textarea,input,select,[contenteditable]'))) return
+      event.preventDefault()
+      router.push(prefix + '/review?paste=1')
+    }
+    window.addEventListener('keydown', paste)
+    return () => window.removeEventListener('keydown', paste)
+  }, [demo, privatePage, pathname, prefix, router])
+
   function toggleTheme() {
     const root = document.documentElement
     const theme = root.dataset.theme === 'light' ? 'dark' : 'light'
@@ -72,7 +86,8 @@ export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | '
       {mobileDashboard && <h1 className="mobile-header-title">Near your levels</h1>}
       <nav aria-label="Workspace">{routes.map(route => {
         const href = prefix + route.path
-        const active = href === pathname || (route.path === '/board' && pathname.startsWith(prefix + '/chart/'))
+        const active = href === pathname || (route.path === '/board' && pathname.startsWith(prefix + '/chart/')) ||
+          (route.path === '/levels' && pathname === prefix + '/review')
         return <Link key={route.path} href={href} prefetch={false} aria-label={route.label} aria-current={active ? 'page' : undefined}
           onNavigate={event => {
             if (privatePage || navigator.onLine) return

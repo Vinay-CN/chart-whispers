@@ -9,7 +9,7 @@ import { demoBoards, readFilters, type Board, type Frame } from '../lib/workspac
 import { timeframes } from '../lib/workspace/model'
 
 export async function WorkspacePage({ demo, screen, add, symbol, timeframe }: {
-  demo: boolean; screen: 'levels' | 'dashboard' | 'board' | 'chart' | 'stats'; add?: boolean; symbol?: string; timeframe?: string
+  demo: boolean; screen: 'levels' | 'review' | 'dashboard' | 'board' | 'chart' | 'stats'; add?: boolean; symbol?: string; timeframe?: string
 }) {
   const initial: WorkspaceData = { levels: [], templates: [], distanceMode: 'percent', approachPct: 0.5 }
   const config = demo ? null : authConfig()

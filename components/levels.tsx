@@ -8,13 +8,18 @@ import { LevelEditor } from './level-editor'
 import { SymbolPicker } from './symbol-picker'
 import { useNoMotion } from './ui-motion'
 
-export function Levels({ levels, templates, catalog, add, busy, persist, remove, saveTemplate, run, journal }: {
+import { ScreenshotImport } from './screenshot-import'
+import { LevelTabs } from './review/tabs'
+
+export function Levels({ levels, templates, catalog, add, busy, persist, remove, saveTemplate, run, journal, demo }: {
+  demo: boolean
   levels: SavedLevel[]; templates: Template[]; catalog: Instrument[]; add: boolean; busy: boolean
   persist: (levels: SavedLevel[]) => Promise<void>; remove: (id: string) => Promise<void>
   journal: LevelJournalData
   saveTemplate: (template: Template) => Promise<void>; run: (action: () => Promise<void>) => Promise<boolean>
 }) {
   const [editing, setEditing] = useState<SavedLevel | 'new' | null>(add ? 'new' : null)
+  const [screenshot, setScreenshot] = useState(false)
   const [query, setQuery] = useState('')
   const [copy, setCopy] = useState<SavedLevel | null>(null)
   const [templateActions, setTemplateActions] = useState(false)
@@ -29,12 +34,16 @@ export function Levels({ levels, templates, catalog, add, busy, persist, remove,
     setTimeout(() => URL.revokeObjectURL(href), 1000)
   }
   return <section className="stack">
+    <LevelTabs demo={demo} />
     <div className="page-head"><div><h1>Levels</h1><p>{levels.length} saved levels</p></div>
       <button className="primary" onClick={() => setEditing('new')}>Add level</button></div>
     {editing && <LevelEditor key={editing === 'new' ? 'new' : editing.id} catalog={catalog}
       editing={editing === 'new' ? undefined : editing} busy={busy} cancel={() => setEditing(null)}
       save={async level => { if (await run(() => persist([level]))) setEditing(null) }} />}
+    {screenshot && <ScreenshotImport catalog={catalog} busy={busy} close={() => setScreenshot(false)}
+      save={levels => run(() => persist(levels))} />}
     <div className="panel actions">
+      <button type="button" aria-expanded={screenshot} onClick={() => setScreenshot(!screenshot)}>Import screenshot</button>
       <input aria-label="Search saved levels" placeholder="Search saved levels" value={query} onChange={e => setQuery(e.target.value)} />
       <button disabled={!levels.length} onClick={download}>Export CSV</button>
       <label className="button file">Import CSV<input type="file" accept=".csv,text/csv" aria-label="Import CSV" disabled={busy}
