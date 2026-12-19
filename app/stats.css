@@ -45,3 +45,11 @@
   .stats-breakdowns { grid-template-columns: minmax(0, 1fr); }
 }
 .replay-overlays { margin: 8px 0; }
+
+.settings-page { max-width: 680px; margin-inline: auto; }
+.settings-page .summary-card, .settings-page label { display: grid; gap: 12px; justify-items: start; }
+.settings-page label { width: 100%; gap: 6px; }
+.settings-page input, .settings-page select { width: min(100%, 280px); }
+.settings-page details > * { margin-block: 12px; }
+.settings-page summary { cursor: pointer; color: var(--down); }
+.chart-level-list li:target, [id^="level-"]:target { outline: 2px solid var(--up); outline-offset: -2px; }

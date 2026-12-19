@@ -1,5 +1,5 @@
 import { boundsAt, distance, type Level } from './levels'
-import { day, session, type AcceptedQuote, type Calendar, type Timeframe } from './session'
+import { day, session, sessionMidnight, type AcceptedQuote, type Calendar, type Timeframe } from './session'
 
 export const statsDimensions = ['label', 'kind', 'timeframe', 'sector', 'symbol'] as const
 export type OutcomeSample = {
@@ -49,10 +49,22 @@ export function aggregateStats(samples: readonly OutcomeSample[], range: { from:
 }
 
 export function staleLevel(level: Level, reviewedOrCreated: string | null, now: number,
-  quote: Pick<AcceptedQuote, 'price' | 'at'> | null) {
+  quote: Pick<AcceptedQuote, 'price' | 'at'> | null, interval = 14, calendar?: Calendar) {
   if (!level.active) return null
   const reviewed = reviewedOrCreated ? Date.parse(reviewedOrCreated) : NaN
-  const reviewDue = !Number.isFinite(reviewed) || now - reviewed >= 14 * day
+  const days = Number.isSafeInteger(interval) && interval > 0 ? interval : 14
+  let due = reviewed + days * day
+  // If the deadline falls outside a session, wait for the next open. Once due,
+  // keep the reminder visible until review, including on later weekends.
+  while (due <= now) {
+    const hours = session(due, calendar)
+    if (hours && due <= hours.close) {
+      due = Math.max(due, hours.open)
+      break
+    }
+    due = sessionMidnight(due) + day
+  }
+  const reviewDue = !Number.isFinite(reviewed) || now >= due
   const bounds = quote && boundsAt(level, quote.at)
   const gap = quote && bounds ? distance(quote.price, bounds) : null
   const far = gap !== null && gap > 10

@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { day, session } from '../core'
+import { configuredMarket } from '../providers/market-config'
+import { day, session, type Calendar } from '../core'
 import { recentSessionRange, type OutcomeSample } from '../core/stats'
 import { demoTime } from './market'
 import type { Instrument, SavedLevel } from './model'
 
-export type StatsHistory = { now: number; samples: OutcomeSample[] | null }
+export type StatsHistory = { calendar?: Calendar; now: number; samples: OutcomeSample[] | null }
 
 export function demoOutcomes(levels: readonly SavedLevel[], catalog: readonly Instrument[]): StatsHistory {
   const samples: OutcomeSample[] = []
@@ -27,7 +28,8 @@ export function demoOutcomes(levels: readonly SavedLevel[], catalog: readonly In
 
 export async function statsHistory(database: SupabaseClient, levels: readonly SavedLevel[], catalog: readonly Instrument[]): Promise<StatsHistory> {
   const now = Date.now()
-  const range = recentSessionRange(now, 90)
+  const calendar = configuredMarket()
+  const range = recentSessionRange(now, 90, calendar)
   const byId = new Map(levels.map(level => [level.id, level]))
   const sectors = new Map(catalog.map(item => [item.symbol, item.sector]))
   const samples: OutcomeSample[] = []
@@ -36,7 +38,7 @@ export async function statsHistory(database: SupabaseClient, levels: readonly Sa
     const result = await database.from('level_outcomes').select('id,level_id,result,recorded_at')
       .gte('recorded_at', new Date(range.from).toISOString()).lte('recorded_at', new Date(range.to).toISOString())
       .order('recorded_at', { ascending: false }).order('id').range(offset, offset + size - 1)
-    if (result.error) return { now, samples: null }
+    if (result.error) return { calendar, now, samples: null }
     for (const row of result.data) {
       const level = byId.get(row.level_id)
       if (!level || (row.result !== 'respected' && row.result !== 'broken')) continue
@@ -45,6 +47,6 @@ export async function statsHistory(database: SupabaseClient, levels: readonly Sa
       samples.push({ at: Date.parse(row.recorded_at), result: row.result, symbol: level.symbol, label: level.label,
         kind, timeframe: level.timeframe, sector: sectors.get(level.symbol) ?? 'Unknown' })
     }
-    if (result.data.length < size) return { now, samples }
+    if (result.data.length < size) return { calendar, now, samples }
   }
 }

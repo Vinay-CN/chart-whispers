@@ -9,7 +9,7 @@ import { demoBoards, readFilters, type Board, type Frame } from '../lib/workspac
 import { timeframes } from '../lib/workspace/model'
 
 export async function WorkspacePage({ demo, screen, add, symbol, timeframe }: {
-  demo: boolean; screen: 'levels' | 'review' | 'dashboard' | 'board' | 'chart' | 'stats'; add?: boolean; symbol?: string; timeframe?: string
+  demo: boolean; screen: 'levels' | 'review' | 'dashboard' | 'board' | 'chart' | 'stats' | 'settings'; add?: boolean; symbol?: string; timeframe?: string
 }) {
   const initial: WorkspaceData = { levels: [], templates: [], distanceMode: 'percent', approachPct: 0.5 }
   const config = demo ? null : authConfig()
@@ -23,8 +23,8 @@ export async function WorkspacePage({ demo, screen, add, symbol, timeframe }: {
   const frame = timeframes.find(tf => tf === timeframe) ?? '15m' satisfies Frame
   if (demo) {
     initial.levels = await sampleLevels()
-    if (screen === 'dashboard' || screen === 'stats') activity = await workspaceActivity(null, initial.levels)
-    if (screen === 'stats') stats = demoOutcomes(initial.levels, instruments)
+    if (screen === 'dashboard' || screen === 'stats' || screen === 'settings') activity = await workspaceActivity(null, initial.levels)
+    if (screen === 'stats' || screen === 'settings') stats = demoOutcomes(initial.levels, instruments)
   } else {
     const supabase = await serverSupabase()
     if (!supabase) redirect('/login')
@@ -34,7 +34,7 @@ export async function WorkspacePage({ demo, screen, add, symbol, timeframe }: {
     const [levels, templates, settings, savedBoards, summary, journal] = await Promise.all([
       supabase.from('levels').select('*').order('created_at'),
       supabase.from('level_templates').select('id,name,levels').order('name'),
-      supabase.from('user_settings').select('distance_mode,approach_pct,cooldown_min').maybeSingle(),
+      supabase.from('user_settings').select('distance_mode,approach_pct,cooldown_min,stale_review_days').maybeSingle(),
       screen === 'board' ? supabase.from('boards').select('id,name,filters,layout').order('name') : null,
       screen === 'dashboard' || screen === 'stats' ? workspaceActivity(supabase) : undefined,
       screen === 'chart' || screen === 'levels' || screen === 'stats' ? supabase.from('journal_entries')
@@ -50,6 +50,7 @@ export async function WorkspacePage({ demo, screen, add, symbol, timeframe }: {
     initial.journal = (journal?.data ?? []) as JournalEntry[]
     initial.distanceMode = settings.data?.distance_mode === 'atr' ? 'atr' : 'percent'
     initial.approachPct = settings.data?.approach_pct ?? 0.5
+    initial.staleReviewDays = settings.data?.stale_review_days ?? 14
     initial.cooldownMin = settings.data?.cooldown_min ?? 30
     activity = summary
     boards = (savedBoards?.data ?? []).map(row => ({ ...row, filters: readFilters(row.filters), layout: row.layout ?? {} }))

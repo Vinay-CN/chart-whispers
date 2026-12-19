@@ -154,3 +154,24 @@ flowchart LR
   Prices --> Confirm[Individual price confirmations]
   Confirm --> Save[Existing level save path]
 ```
+
+### Account controls
+
+```mermaid
+sequenceDiagram
+  actor Owner
+  participant Settings
+  participant DB as Supabase
+  Owner->>Settings: Save review interval and distance unit
+  Settings->>DB: Upsert own settings under RLS
+  Owner->>Settings: Export workspace
+  Settings->>DB: export_my_workspace()
+  DB-->>Settings: RLS-scoped JSON
+  Settings-->>Owner: Local download
+  opt Confirm permanent deletion
+    Owner->>Settings: Type DELETE
+    Settings->>DB: delete_my_account(confirmation, expected_user)
+    DB->>DB: Check auth.uid() and cascade caller deletion
+    Settings-->>Owner: End local session
+  end
+```
