@@ -16,3 +16,5 @@ supabase/.temp/
 supabase/.branches/
 data/demo-price-snapshot.csv
 data/demo-price-snapshot.csv.*
+
+/public/opencv.js

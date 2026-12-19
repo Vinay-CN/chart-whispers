@@ -13,11 +13,14 @@
     "typecheck": "tsc --noEmit",
     "symbols:refresh": "tsx scripts/refresh-symbols.ts",
     "snapshot:prices": "node --env-file-if-exists=.env.local --import tsx scripts/snapshot-prices.ts",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "predev": "node scripts/prepare-opencv.mjs",
+    "prebuild": "node scripts/prepare-opencv.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "latest",
     "@supabase/supabase-js": "^2.120.0",
+    "@techstark/opencv-js": "5.0.0-release.1",
     "lightweight-charts": "^5.4.0",
     "motion": "^15.0.3",
     "next": "latest",
