@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
+import { article as MotionArticle } from 'motion/react-m'
 import { timeframeLabel, type Instrument, type SavedLevel } from '../lib/workspace/model'
 import { defaultFilters, filterRows, levelSeries, scanRows, type ScanFilters } from '../lib/workspace/scan'
 import type { Activity } from '../lib/workspace/activity'
@@ -13,6 +14,7 @@ import { LevelEditor } from './level-editor'
 import { LevelLadder, levelPrice } from './level-ladder'
 import { useMarket } from './use-market'
 import { UiIcon } from './ui-icon'
+import { FlashPrice, StatusFade, TabUnderline, positionTransition, useNoMotion } from './ui-motion'
 
 const clock = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false })
 const tabs = [
@@ -57,12 +59,14 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
   const [filters, setFilters] = useState(defaultFilters)
   const [bothBreaks, setBothBreaks] = useState(false)
   const [editing, setEditing] = useState<SavedLevel | null>(null)
+  const reduced = useNoMotion()
   const { market, now, error } = useMarket(demo, levelSeries(levels))
   const rows = useMemo(() => scanRows(levels, catalog, market, now, mode, threshold), [levels, catalog, market, now, mode, threshold])
   const active = { ...filters, mode }
   const eligible = filterRows(rows, { ...active, status: '' })
   const breakouts = eligible.filter(row => row.result.filters.broke_out_today || row.result.filters.broke_down_today)
   const visible = bothBreaks ? breakouts : filterRows(eligible, active)
+  const order = visible.map(row => row.symbol).join(',')
   const allSectors = [...new Set(rows.map(row => row.sector))].sort()
   const selectedTab = bothBreaks || active.status === 'broke_out_today' || active.status === 'broke_down_today' ? 'breakouts' : active.status
   const prefix = demo ? '/demo' : ''
@@ -87,7 +91,9 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
             return <button key={label} type="button" aria-pressed={selectedTab === key} onClick={() => {
               setFilters({ ...active, status: key === 'breakouts' ? '' : key })
               setBothBreaks(key === 'breakouts')
-            }}><span className="tab-long">{label}</span><span className="tab-short">{short}</span> <span>{count}</span></button>
+            }}><span className="tab-long">{label}</span><span className="tab-short">{short}</span> <span>{count}</span>
+              {selectedTab === key && <TabUnderline group="scan-tab" />}
+            </button>
           })}
         </div>
         <div className="actions dashboard-filters">
@@ -112,7 +118,8 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
           const at = row.quoteAt ?? now
           const signal = row.chip === 'Approaching' ? 'approaching' : row.chip === 'Broke down' ? 'broken' : row.chip === 'Watching' ? 'watching' : 'touched'
           const url = prefix + '/chart/' + encodeURIComponent(row.symbol) + (row.level ? '?timeframe=' + timeframeLabel(row.level.timeframe) : '')
-          return <article className="dashboard-card" key={row.symbol} data-testid={'symbol-' + row.symbol}>
+          return <MotionArticle className="dashboard-card" key={row.symbol} data-testid={'symbol-' + row.symbol}
+            layout={reduced ? false : 'position'} layoutDependency={order} transition={{ layout: positionTransition }}>
             <Link className="dashboard-row" href={url} prefetch={false}>
               <div className="dashboard-identity">
                 <span className={'symbol-avatar avatar-' + (row.symbol.charCodeAt(0) % 3)} aria-hidden="true">{row.symbol.slice(0, 2)}</span>
@@ -120,14 +127,16 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
                   <small>{row.sector}{row.expiry && <> · <ExpiryBadge date={row.expiry} /></>}</small></div>
               </div>
               <div className="dashboard-middle">
-                <div className="dashboard-signal"><span className={'signal-dot signal-' + signal} />
-                  <span className="signal-label">{row.chip}</span>
+                <div className="dashboard-signal"><StatusFade status={row.chip}>
+                  <span className={'signal-dot signal-' + signal} /><span className="signal-label">{row.chip}</span>
+                </StatusFade>
                   {row.level && <strong>{row.level.label} {levelPrice(row.level, at)}</strong>}
                   <span className={'distance-pill market-' + row.side} data-testid="distance">{formatDistance(row.distance, mode)}</span>
                 </div>
                 <LevelLadder levels={row.levels} at={at} price={row.price} />
               </div>
-              <div className="dashboard-quote"><strong data-testid="ltp">{formatPrice(row.price)}</strong>
+              <div className="dashboard-quote"><FlashPrice price={row.price} live={row.quoteAt !== undefined && market?.isOpen !== false}
+                testId="ltp">{formatPrice(row.price)}</FlashPrice>
                 {row.change !== undefined && <span className={'market-' + marketTone(row.change)} title="Change from previous close">{formatChange(row.change)}</span>}</div>
             </Link>
             <details className="row-levels">
@@ -145,7 +154,7 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
                   if (await run(() => persist([level]))) setEditing(null)
                 }} />}
             </details>
-          </article>
+          </MotionArticle>
         })}</div>}
     </div>
     <DashboardActivity activity={activity} demo={demo} />

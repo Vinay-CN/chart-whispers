@@ -44,6 +44,14 @@ Follow the [Go live setup](../README.md#go-live) to apply migrations and configu
 
 The demo works without these environment variables. To test the production PWA locally, run `npm run build` and then `PLAYWRIGHT_PRODUCTION=1 npm run test:e2e`.
 
+## Motion principles
+
+Use Motion for feedback within a screen. Prices update immediately and tint toward green or red for 300 ms. Dashboard rows and shared tab underlines settle in 200 ms. Status chips crossfade in 150 ms and the ladder marker uses a short, non-bouncy spring.
+
+Filter panels and their backdrops use a 220 ms ease-out. The Watch Board fades up to eight cards with 30 ms between starts when filters change. Only the chart drag preview is eased, over 65 ms. The drag gesture still saves the exact pointer price. Edge badges fade in 150 ms. Page navigation stays immediate.
+
+With `prefers-reduced-motion: reduce`, show final states immediately, including updated text, the ladder marker, filters and chart geometry. The app uses Motion's lightweight React elements with layout support, the mini DOM animator for price and board fades, and a single shared preference subscription.
+
 ## Watch Board
 
 Dashboard and Watch Board share the same scan and filter controls. The scanner receives quotes, the latest completed candle, and ATR per active level timeframe. This avoids downloading full histories for the entire watch list. The chart timeframe controls visible candles. Break filters and ATR continue to use each saved level’s timeframe.

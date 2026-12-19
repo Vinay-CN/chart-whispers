@@ -6,6 +6,7 @@ import { timeframeLabel, timeframes, type Instrument, type SavedLevel, type Temp
 import { LevelJournal, type LevelJournalData } from './level-journal'
 import { LevelEditor } from './level-editor'
 import { SymbolPicker } from './symbol-picker'
+import { useNoMotion } from './ui-motion'
 
 export function Levels({ levels, templates, catalog, add, busy, persist, remove, saveTemplate, run, journal }: {
   levels: SavedLevel[]; templates: Template[]; catalog: Instrument[]; add: boolean; busy: boolean
@@ -17,6 +18,7 @@ export function Levels({ levels, templates, catalog, add, busy, persist, remove,
   const [query, setQuery] = useState('')
   const [copy, setCopy] = useState<SavedLevel | null>(null)
   const [templateActions, setTemplateActions] = useState(false)
+  const scrollBehavior = useNoMotion() ? 'instant' : 'smooth'
   const shown = levels.filter(row => (row.symbol + ' ' + row.label + ' ' + row.tags.join(' ')).toLowerCase().includes(query.toLowerCase()))
   function download() {
     const href = URL.createObjectURL(new Blob([exportLevels(levels)], { type: 'text/csv;charset=utf-8' }))
@@ -99,8 +101,8 @@ export function Levels({ levels, templates, catalog, add, busy, persist, remove,
       <div className="actions">
         <label className="check"><input type="checkbox" checked={level.active} disabled={busy}
           onChange={e => { const active = e.target.checked; void run(() => persist([{ ...level, active }])) }} />Active</label>
-        <button disabled={busy} onClick={() => { setEditing(level); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Edit</button>
-        <button disabled={busy} onClick={() => { setCopy(level); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>Copy</button>
+        <button disabled={busy} onClick={() => { setEditing(level); window.scrollTo({ top: 0, behavior: scrollBehavior }) }}>Edit</button>
+        <button disabled={busy} onClick={() => { setCopy(level); window.scrollTo({ top: 0, behavior: scrollBehavior }) }}>Copy</button>
         <button disabled={busy} onClick={() => void run(() => persist([{ ...level, lastReviewedAt: new Date().toISOString() }]))}>Mark reviewed</button>
         <button disabled={busy} className="danger" onClick={() => {
           if (window.confirm('Delete ' + level.symbol + ' ' + level.label + '?')) void run(() => remove(level.id))

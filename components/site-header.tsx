@@ -7,6 +7,7 @@ import { signOut } from '../app/login/actions'
 import type { Instrument } from '../lib/workspace/model'
 import { UiIcon } from './ui-icon'
 import { MarketStrip } from './market-strip'
+import { TabUnderline } from './ui-motion'
 
 const routes = [
   { path: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
@@ -64,10 +65,16 @@ export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | '
       <nav aria-label="Workspace">{routes.map(route => {
         const href = prefix + route.path
         const active = href === pathname || (route.path === '/board' && pathname.startsWith(prefix + '/chart/'))
-        return <WorkspaceLink key={route.path} href={href} aria-label={route.label} aria-current={active ? 'page' : undefined}>
+        return <Link key={route.path} href={href} prefetch={false} aria-label={route.label} aria-current={active ? 'page' : undefined}
+          onNavigate={event => {
+            if (privatePage || navigator.onLine) return
+            event.preventDefault()
+            window.location.assign(href)
+          }}>
           <span className="nav-icon"><UiIcon name={route.icon} /></span>
           <span className="nav-label">{route.label}</span>{route.icon === 'board' && <span className="nav-short">Board</span>}
-        </WorkspaceLink>
+          {active && <TabUnderline group="workspace-tab" />}
+        </Link>
       })}</nav>
       <button type="button" className="search-trigger" aria-label="Search symbols" aria-keyshortcuts="/" aria-haspopup="dialog" onClick={openSearch}>
         <UiIcon name="search" /><span>Search symbol…</span><kbd>/</kbd>

@@ -10,6 +10,7 @@ import { timeframes, type Instrument, type SavedLevel } from '../../lib/workspac
 import { ExpiryBadge, formatChange, formatPrice, marketTone } from '../market-format'
 import { BacktestPanel, type BacktestAccess } from '../backtest-panel'
 import { LevelEditor } from '../level-editor'
+import { FlashPrice, TabUnderline } from '../ui-motion'
 import { CandleChart } from './chart'
 import { useChartData } from './use-chart-data'
 import type { ChartPoint } from './chart-gestures'
@@ -144,8 +145,10 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
 
   const management = <div className="chart-panel-content">
     <div className="chart-panel-tabs" role="group" aria-label="Chart panels">
-      <button type="button" aria-pressed={panel === 'levels'} onClick={() => setPanel('levels')}>My levels <span>{saved.length}</span></button>
-      <button type="button" aria-pressed={panel === 'references'} onClick={() => setPanel('references')}>References</button>
+      <button type="button" aria-pressed={panel === 'levels'} onClick={() => setPanel('levels')}>My levels <span>{saved.length}</span>
+        {panel === 'levels' && <TabUnderline group="chart-panel-tab" />}</button>
+      <button type="button" aria-pressed={panel === 'references'} onClick={() => setPanel('references')}>References
+        {panel === 'references' && <TabUnderline group="chart-panel-tab" />}</button>
     </div>
     {panel === 'levels' ? <ChartLevelPanel {...actions} levels={saved} active={active} at={at} price={price} /> :
       <ChartReferencePanel {...{ lines, overlays, setOverlays, hidden, now, oiError, adopt, busy }} oi={oi[symbol]}
@@ -165,7 +168,7 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
         </div>
       </div>
       <div className="stock-quote">
-        <div><strong>{formatPrice(price)}</strong>{closed && <span className="chip">Market closed</span>}
+        <div><FlashPrice price={price} live={!!accepted}>{formatPrice(price)}</FlashPrice>{closed && <span className="chip">Market closed</span>}
           {change !== undefined && <span className={'market-' + marketTone(change)}>{formatChange(change)}</span>}</div>
         <small>{instrument.sector} · Lot {instrument.lot}{expiry && <> · Expiry <ExpiryBadge date={expiry} /></>}</small>
       </div>
@@ -176,7 +179,8 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
         <div className="stock-plot-toolbar">
           <div className="chart-timeframes" role="group" aria-label="Chart timeframe">
             {timeframes.map((tf, index) => <button key={tf} type="button" aria-pressed={timeframe === tf}
-              aria-keyshortcuts={String(index + 1)} onClick={() => switchFrame(tf)}>{tf}</button>)}
+              aria-keyshortcuts={String(index + 1)} onClick={() => switchFrame(tf)}>{tf}
+              {timeframe === tf && <TabUnderline group="chart-timeframe-tab" />}</button>)}
           </div>
           <div className="actions">
             <button type="button" disabled={busy || !recent?.length} aria-pressed={drawing} onClick={() => {

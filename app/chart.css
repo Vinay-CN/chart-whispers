@@ -28,7 +28,7 @@
   border: 0; border-bottom: 2px solid transparent; border-radius: 0;
   background: transparent; color: var(--muted); min-height: 44px; padding: 6px 0; font-size: 13px;
 }
-.stock-chart :is(.chart-timeframes, .chart-panel-tabs) button[aria-pressed=true] { color: var(--up-ink); border-color: var(--accent); }
+.stock-chart :is(.chart-timeframes, .chart-panel-tabs) button[aria-pressed=true] { color: var(--up-ink); }
 .stock-plot { height: clamp(410px, 64dvh, 720px); position: relative; padding: 8px 8px 0; display: flex; }
 .stock-plot [data-chart-plot] canvas { cursor: inherit; touch-action: none; }
 .stock-plot-foot {
@@ -144,6 +144,8 @@
   position: absolute; z-index: 3; inset-inline: 8px 76px;
   display: flex; gap: 4px; overflow-x: auto; padding: 3px 2px; pointer-events: auto;
 }
+.chart-edge:empty { display: none; }
+.chart-edge[aria-hidden=true] { pointer-events: none; }
 .chart-edge-top { top: calc(var(--chart-controls-height, 0px) + 28px); }
 .chart-edge-bottom { bottom: 24%; }
 .dark-chart .chart-edge button { flex: none; font-variant-numeric: tabular-nums; }

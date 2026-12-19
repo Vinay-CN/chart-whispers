@@ -1,7 +1,8 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { animate } from 'motion/mini'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Layout } from 'react-grid-layout'
 import { levelSeries, filterRows, scanRows, statuses, type ScanRow } from '../../lib/workspace/scan'
@@ -13,6 +14,7 @@ import {
 import { ActiveFilters, FilterDrawer } from '../filter-drawer'
 import { ExpiryBadge, formatChange, formatDistance, formatPrice, marketTone } from '../market-format'
 import { UiIcon } from '../ui-icon'
+import { FlashPrice, useNoMotion } from '../ui-motion'
 import { useMarket } from '../use-market'
 import { BoardGrid } from './board-grid'
 import { CandleChart } from './chart'
@@ -94,7 +96,7 @@ function Tile({ row, demo, filters, bars, daily, now, oi, oiError, database, cal
       <Link href={url} prefetch={false} className="tile-market-link" aria-label={'Open ' + row.symbol + ' chart'}>
         <div className="tile-symbol"><span className="tile-link">{row.symbol}</span>
           <span className={'tile-status tile-status-' + (row.chip === 'Broke down' ? 'down' : row.chip === 'Approaching' ? 'approaching' : row.chip === 'Watching' ? 'watching' : 'up')}>{row.chip === 'Approaching' && row.level ? row.level.label + ' · ' + distance : row.chip}</span></div>
-        <div className="tile-quote"><strong>{formatPrice(row.price)}</strong>
+        <div className="tile-quote"><FlashPrice price={row.price} live={row.quoteAt !== undefined && row.chip !== 'Market closed'}>{formatPrice(row.price)}</FlashPrice>
           {row.change !== undefined && <span className={'market-' + marketTone(row.change)}>{formatChange(row.change)}</span>}</div>
       </Link>
       <span className="board-grip" aria-hidden="true" title="Drag chart">⠿</span>
@@ -128,6 +130,20 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState('')
   const saveDialog = useRef<HTMLDialogElement>(null)
+  const board = useRef<HTMLElement>(null)
+  const reduced = useNoMotion()
+  const filterKey = JSON.stringify([filters.status, [...filters.sectors].sort(), filters.limitEnabled && filters.max,
+    filters.mode, filters.timeframe])
+  const previousFilter = useRef(filterKey)
+  useLayoutEffect(() => {
+    const changed = previousFilter.current !== filterKey
+    previousFilter.current = filterKey
+    if (!changed || reduced || !board.current) return
+    const cards = Array.from(board.current.querySelectorAll<HTMLElement>('.board-tile')).slice(0, 8)
+    if (!cards.length) return
+    const fade = animate(cards, { opacity: [.8, 1] }, { duration: .16, delay: index => index * .03, ease: 'easeOut' })
+    return () => { fade.cancel(); cards.forEach(card => card.style.removeProperty('opacity')) }
+  }, [filterKey, reduced])
   const { market, now, error } = useMarket(demo, levelSeries(levels))
   const rows = useMemo(() => scanRows(levels, catalog, market, now, filters.mode, threshold),
     [levels, catalog, market, now, filters.mode, threshold])
@@ -211,7 +227,7 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
     filters.sectors.length ? filters.sectors.join(', ') : '', filters.limitEnabled ? 'Within ' + filters.max + (filters.mode === 'atr' ? ' ATR' : '%') : '',
     filters.timeframe, visible.length + ' symbols'].filter(Boolean).join(' · ')
 
-  return <section className="stack watch-board">
+  return <section ref={board} className="stack watch-board">
     <div className="board-toolbar">
       <div className="board-intro">
         <div className="board-name">
