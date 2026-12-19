@@ -6,29 +6,29 @@
 }
 
 :root {
-  color-scheme: light;
-  --bg: #FFFFFF;
-  --surface: #FAFBFB;
-  --card: var(--bg);
-  --line: #ECEEF0;
-  --divider: #F1F2F4;
-  --ink: #0E1116;
-  --muted: #5D6470;
-  --accent: #0F8F65;
-  --accent-ink: #FFFFFF;
+  color-scheme: dark;
+  --bg: #0B0C0E;
+  --surface: #121417;
+  --card: var(--surface);
+  --line: #1F2226;
+  --divider: var(--line);
+  --ink: #ECEDEE;
+  --muted: #8B9097;
+  --accent: #4CB68B;
+  --accent-ink: var(--bg);
   --up: var(--accent);
-  --up-ink: #0A6B4C;
-  --up-bg: #E7F4EE;
-  --down: #D64545;
-  --down-ink: #B3362F;
-  --down-bg: #FBEBEA;
-  --warning: #E8A13A;
-  --warning-ink: #B45309;
-  --warning-bg: #FBF5E9;
+  --up-ink: var(--up);
+  --up-bg: #132A23;
+  --down: #EB6A55;
+  --down-ink: var(--down);
+  --down-bg: #301D1B;
+  --warning: #E2B04A;
+  --warning-ink: var(--warning);
+  --warning-bg: #302817;
+  --purple: #8C9EFF;
+  --purple-bg: #1C2240;
   --soft: var(--up-bg);
   --danger: var(--down-ink);
-  --purple: #5056A5;
-  --purple-bg: #EEEFF9;
   --chart-bg: #131416;
   --chart-text: #B2B5BE;
   --chart-grid: #202226;
@@ -45,34 +45,34 @@
   --chart-volume-down-focus: rgba(235, 106, 85, 0.22);
   --chart-support-zone: rgba(76, 182, 139, 0.14);
   --chart-resistance-zone: rgba(235, 106, 85, 0.14);
-  --backdrop: rgb(14 17 22 / 42%);
+  --backdrop: rgb(0 0 0 / 60%);
   --radius: 16px;
   --pill: 999px;
-  --shadow: 0 1px 2px rgb(14 17 22 / 4%), 0 4px 16px rgb(14 17 22 / 5%);
+  --shadow: none;
   font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
-:root[data-theme=dark] {
-  color-scheme: dark;
-  --bg: #12171B;
-  --surface: #181F22;
-  --card: #1C2428;
-  --line: #30393C;
-  --divider: #283235;
-  --ink: #F1F4F3;
-  --muted: #A6B0B5;
-  --accent: #6CD7A8;
-  --accent-ink: #092819;
-  --up-ink: #8EE7BE;
-  --up-bg: #1C3B2F;
-  --down: #FF8686;
-  --down-ink: #FFABAB;
-  --down-bg: #49282C;
-  --warning: #F0B65E;
-  --warning-ink: #FFD28E;
-  --warning-bg: #422F20;
-  --purple: #BEB7FF;
-  --purple-bg: #302A4F;
-  --shadow: 0 1px 2px rgb(0 0 0 / 12%), 0 4px 16px rgb(0 0 0 / 13%);
+:root[data-theme=light] {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --surface: #FAFBFB;
+  --card: var(--bg);
+  --line: #ECEEF0;
+  --divider: #F1F2F4;
+  --ink: #0E1116;
+  --muted: #5D6470;
+  --accent: #0F8F65;
+  --accent-ink: #FFFFFF;
+  --up-ink: #0A6B4C;
+  --up-bg: #E7F4EE;
+  --down: #D64545;
+  --down-ink: #B3362F;
+  --down-bg: #FBEBEA;
+  --warning: #E8A13A;
+  --warning-ink: #B45309;
+  --warning-bg: #FBF5E9;
+  --purple: #5056A5;
+  --purple-bg: #EEEFF9;
+  --backdrop: rgb(14 17 22 / 42%);
 }

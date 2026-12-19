@@ -17,6 +17,13 @@ const routes = [
   { path: '/alerts', label: 'Alerts', icon: 'alerts' },
 ] as const
 
+function applyTheme(theme: 'dark' | 'light') {
+  const root = document.documentElement
+  root.dataset.theme = theme
+  const color = getComputedStyle(root).getPropertyValue('--bg').trim()
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', color)
+}
+
 export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | 'name'>[] }) {
   const pathname = usePathname()
   const privatePage = routes.some(route => pathname === route.path) || pathname.startsWith('/chart/') || pathname === '/status'
@@ -37,7 +44,7 @@ export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | '
   }
 
   useEffect(() => {
-    try { document.documentElement.dataset.theme = localStorage.getItem('chart-whispers:theme') ?? '' } catch {}
+    try { applyTheme(localStorage.getItem('chart-whispers:theme') === 'light' ? 'light' : 'dark') } catch {}
     function shortcut(event: KeyboardEvent) {
       const target = event.target
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || search.current?.open ||
@@ -51,8 +58,9 @@ export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | '
 
   function toggleTheme() {
     const root = document.documentElement
-    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark'
-    try { localStorage.setItem('chart-whispers:theme', root.dataset.theme) } catch {}
+    const theme = root.dataset.theme === 'light' ? 'dark' : 'light'
+    applyTheme(theme)
+    try { localStorage.setItem('chart-whispers:theme', theme) } catch {}
   }
 
   return <header className={'shell-header' + (mobileDashboard ? ' dashboard-header' : '')}>

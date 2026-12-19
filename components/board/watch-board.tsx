@@ -12,7 +12,8 @@ import {
   type Board, type BoardFilters, type BoardLayouts, type Frame, type Overlays, type OiResult,
 } from '../../lib/workspace/board'
 import { ActiveFilters, FilterDrawer } from '../filter-drawer'
-import { ExpiryBadge, formatChange, formatDistance, formatPrice, marketTone } from '../market-format'
+import { ExpiryBadge, statusTone, formatChange, formatDistance, formatPrice, marketTone } from '../market-format'
+import { groupRows, SectorHeatmap } from '../sector-heatmap'
 import { UiIcon } from '../ui-icon'
 import { FlashPrice, useNoMotion } from '../ui-motion'
 import { useMarket } from '../use-market'
@@ -36,38 +37,6 @@ function restore(key: string, fallback: Stored, demo: boolean): Stored {
   } catch {
     return fallback
   }
-}
-
-function groupRows(rows: ScanRow[], group: boolean) {
-  const map = new Map<string, ScanRow[]>()
-  for (const row of rows) {
-    const sector = group ? row.sector : ''
-    const existing = map.get(sector)
-    if (existing) existing.push(row)
-    else map.set(sector, [row])
-  }
-  return map
-}
-
-function SectorHeatmap({ rows, selected, onSector }: {
-  rows: ScanRow[]; selected: string[]; onSector: (sector: string) => void
-}) {
-  const active = groupRows(rows, true)
-  const sectors = [...active].map(([sector, group]) => {
-    const near = group.filter(row => row.result.filters.near_support || row.result.filters.near_resistance || row.result.filters.in_zone).length
-    return { sector, near, active: group.length }
-  }).sort((a, b) => b.near - a.near || b.active - a.active || a.sector.localeCompare(b.sector))
-  if (!sectors.length) return null
-  return <details className="panel heatmap" aria-label="Sector proximity heatmap">
-    <summary>Sector proximity</summary>
-    <small>Near levels / matching symbols</small>
-    <div className="heat-tiles">{sectors.map(({ sector, near, active }) => <button key={sector}
-      className="heat-tile" aria-pressed={selected.includes(sector)}
-      style={{ '--heat': (active ? 10 + 45 * near / active : 0) + '%' } as React.CSSProperties}
-      onClick={() => onSector(sector)}>
-      <span>{sector}</span><strong>{near}/{active}</strong>
-    </button>)}</div>
-  </details>
 }
 
 export function OverlayControls({ overlays, onChange }: { overlays: Overlays; onChange: (value: Overlays) => void }) {
@@ -95,11 +64,11 @@ function Tile({ row, demo, filters, bars, daily, now, oi, oiError, database, cal
     <header className="tile-heading">
       <Link href={url} prefetch={false} className="tile-market-link" aria-label={'Open ' + row.symbol + ' chart'}>
         <div className="tile-symbol"><span className="tile-link">{row.symbol}</span>
-          <span className={'tile-status tile-status-' + (row.chip === 'Broke down' ? 'down' : row.chip === 'Approaching' ? 'approaching' : row.chip === 'Watching' ? 'watching' : 'up')}>{row.chip === 'Approaching' && row.level ? row.level.label + ' · ' + distance : row.chip}</span></div>
+          <span className={'tile-status tile-status-' + statusTone(row.chip)}>{row.chip === 'Approaching' && row.level ? row.level.label + ' · ' + distance : row.chip}</span></div>
         <div className="tile-quote"><FlashPrice price={row.price} live={row.quoteAt !== undefined && row.chip !== 'Market closed'}>{formatPrice(row.price)}</FlashPrice>
           {row.change !== undefined && <span className={'market-' + marketTone(row.change)}>{formatChange(row.change)}</span>}</div>
       </Link>
-      <span className="board-grip" aria-hidden="true" title="Drag chart">⠿</span>
+      <span className="board-grip" aria-hidden="true" title="Drag chart"><UiIcon name="grip" /></span>
     </header>
     <CandleChart symbol={row.symbol} bars={recent} levels={row.levels} lines={lines} price={row.price} quoteAt={row.quoteAt} database={database} />
     <footer className="tile-meta">
@@ -270,9 +239,7 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
       </form>
     </dialog>
     {message && <small role="status">{message}</small>}
-    <SectorHeatmap rows={filterRows(rows, { ...filters, sectors: [] })} selected={filters.sectors} onSector={sector => updateFilters({
-      ...filters, sectors: filters.sectors.length === 1 && filters.sectors[0] === sector ? [] : [sector],
-    })} />
+    <SectorHeatmap rows={filterRows(rows, { ...filters, sectors: [] })} selected={filters.sectors} onChange={sectors => updateFilters({ ...filters, sectors })} />
     {rows.length > 0 && (!market || error || market.degraded) &&
       <p role="status">{error || market?.degraded ? 'Some market data is unavailable.' : 'Loading market data…'}</p>}
     {details.error && <p role="status">Chart history is unavailable. Retrying…</p>}

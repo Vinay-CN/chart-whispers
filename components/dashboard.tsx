@@ -7,7 +7,8 @@ import { timeframeLabel, type Instrument, type SavedLevel } from '../lib/workspa
 import { defaultFilters, filterRows, levelSeries, scanRows, type ScanFilters } from '../lib/workspace/scan'
 import type { Activity } from '../lib/workspace/activity'
 import type { WorkspaceData } from '../lib/db/levels'
-import { ExpiryBadge, formatChange, formatDistance, formatPrice, marketTone } from './market-format'
+import { SectorHeatmap } from './sector-heatmap'
+import { ExpiryBadge, statusTone, formatChange, formatDistance, formatPrice, marketTone } from './market-format'
 import { ActiveFilters, FilterDrawer } from './filter-drawer'
 import { DistanceOptions, SectorOptions } from './scan-filters'
 import { LevelEditor } from './level-editor'
@@ -46,6 +47,7 @@ function DashboardActivity({ activity, demo }: { activity: Activity; demo: boole
           <div className="hit-track" role="progressbar" aria-label="Hit rate" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
             <b style={{ width: percent + '%' }} />
           </div><small>{activity.outcomes?.held} of {activity.outcomes?.total} resolved levels held</small></>}
+      <Link href={(demo ? '/demo' : '') + '/stats'}>View stats <span aria-hidden="true">→</span></Link>
     </section>
   </aside>
 }
@@ -64,7 +66,9 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
   const rows = useMemo(() => scanRows(levels, catalog, market, now, mode, threshold), [levels, catalog, market, now, mode, threshold])
   const active = { ...filters, mode }
   const eligible = filterRows(rows, { ...active, status: '' })
-  const breakouts = eligible.filter(row => row.result.filters.broke_out_today || row.result.filters.broke_down_today)
+  const isBreakout = (row: (typeof rows)[number]) => row.result.filters.broke_out_today || row.result.filters.broke_down_today
+  const breakouts = eligible.filter(isBreakout)
+  const allSectorRows = filterRows(rows, { ...active, sectors: [] })
   const visible = bothBreaks ? breakouts : filterRows(eligible, active)
   const order = visible.map(row => row.symbol).join(',')
   const allSectors = [...new Set(rows.map(row => row.sector))].sort()
@@ -82,7 +86,20 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
     <div className="dashboard-main">
       <div className="page-head dashboard-heading">
         <div className="dashboard-title"><h1>Near your levels</h1><small>{visible.length} {visible.length === 1 ? 'symbol' : 'symbols'}</small></div>
-        <div className="actions"><Link className="add-level button" href={prefix + '/levels?add=1'}>Add level</Link></div>
+        <div className="actions dashboard-filters">
+          <details className="filter-popover" name="dashboard-filter">
+            <summary className="filter-pill">{sectorLabel} <UiIcon name="chevron" /></summary>
+            <div className="filter-popover-body"><SectorOptions value={active} change={change} sectors={allSectors} /></div>
+          </details>
+          <details className="filter-popover" name="dashboard-filter">
+            <summary className="filter-pill">{distanceLabel} <UiIcon name="chevron" /></summary>
+            <div className="filter-popover-body"><DistanceOptions value={active} change={change} /></div>
+          </details>
+          <Link className="add-level button" href={prefix + '/levels?add=1'}><UiIcon name="add" />Add level</Link>
+          <FilterDrawer value={active} change={change} sectors={allSectors}>
+            <Link className="add-level button mobile-add" href={prefix + '/levels?add=1'}>Add level</Link>
+          </FilterDrawer>
+        </div>
       </div>
       <div className="scan-toolbar">
         <div className="scan-tabs" role="group" aria-label="Level status">
@@ -96,19 +113,8 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
             </button>
           })}
         </div>
-        <div className="actions dashboard-filters">
-          <details className="filter-popover" name="dashboard-filter">
-            <summary className="filter-pill">{sectorLabel} <UiIcon name="chevron" /></summary>
-            <div className="filter-popover-body"><SectorOptions value={active} change={change} sectors={allSectors} /></div>
-          </details>
-          <details className="filter-popover" name="dashboard-filter">
-            <summary className="filter-pill">{distanceLabel} <UiIcon name="chevron" /></summary>
-            <div className="filter-popover-body"><DistanceOptions value={active} change={change} /></div>
-          </details>
-          <FilterDrawer value={active} change={change} sectors={allSectors}>
-            <Link className="add-level button mobile-add" href={prefix + '/levels?add=1'}>Add level</Link>
-          </FilterDrawer>
-        </div>
+        <SectorHeatmap rows={bothBreaks ? allSectorRows.filter(isBreakout) : allSectorRows}
+          selected={active.sectors} onChange={sectors => change({ ...active, sectors })} />
       </div>
       <ActiveFilters value={{ ...active, status: '' }} change={next => change({ ...next, status: active.status })} />
       {rows.length > 0 && (!market || error || market.degraded) &&
@@ -116,7 +122,6 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
       {!visible.length ? <p className="panel">{rows.length ? 'No symbols match those filters.' : 'Add an active level to start tracking a symbol.'}</p> :
         <div className="dashboard-list">{visible.map(row => {
           const at = row.quoteAt ?? now
-          const signal = row.chip === 'Approaching' ? 'approaching' : row.chip === 'Broke down' ? 'broken' : row.chip === 'Watching' ? 'watching' : 'touched'
           const url = prefix + '/chart/' + encodeURIComponent(row.symbol) + (row.level ? '?timeframe=' + timeframeLabel(row.level.timeframe) : '')
           return <MotionArticle className="dashboard-card" key={row.symbol} data-testid={'symbol-' + row.symbol}
             layout={reduced ? false : 'position'} layoutDependency={order} transition={{ layout: positionTransition }}>
@@ -124,14 +129,16 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
               <div className="dashboard-identity">
                 <span className={'symbol-avatar avatar-' + (row.symbol.charCodeAt(0) % 3)} aria-hidden="true">{row.symbol.slice(0, 2)}</span>
                 <div><h2>{row.symbol}</h2><small>{row.name} · Lot {row.lot}</small>
-                  <small>{row.sector}{row.expiry && <> · <ExpiryBadge date={row.expiry} /></>}</small></div>
+                  <small className="dashboard-sector"><span>{row.sector}</span><ExpiryBadge date={row.expiry} /></small></div>
               </div>
               <div className="dashboard-middle">
                 <div className="dashboard-signal"><StatusFade status={row.chip}>
-                  <span className={'signal-dot signal-' + signal} /><span className="signal-label">{row.chip}</span>
+                  <span className={'signal-dot signal-' + statusTone(row.chip)} /><span className="signal-label">{row.chip}</span>
                 </StatusFade>
-                  {row.level && <strong>{row.level.label} {levelPrice(row.level, at)}</strong>}
-                  <span className={'distance-pill market-' + row.side} data-testid="distance">{formatDistance(row.distance, mode)}</span>
+                  <span className="dashboard-nearest">
+                    {row.level && <strong>{row.level.label} {levelPrice(row.level, at)}</strong>}
+                    <span className={'distance-pill market-' + row.side} data-testid="distance">{formatDistance(row.distance, mode)}</span>
+                  </span>
                 </div>
                 <LevelLadder levels={row.levels} at={at} price={row.price} />
               </div>
