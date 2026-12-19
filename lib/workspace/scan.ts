@@ -53,6 +53,7 @@ export function scanRows(levels: readonly SavedLevel[], catalog: Instrument[], m
       ? (accepted.price / raw.previousClose - 1) * 100 : undefined
     return {
       ...instrument, levels, result, chip: market?.isOpen === false ? 'Market closed' : chip, distance: result.nearest?.distance ?? Infinity,
+      futuresOi: market?.futuresOi?.[instrument.symbol],
       level, change, price: accepted?.price ?? close?.price, quoteAt: accepted?.at ?? close?.at, expiry: market?.expiry[instrument.symbol],
       side: bounds && accepted ? accepted.price > bounds.high ? 'up' : accepted.price < bounds.low ? 'down' : 'flat' : 'flat',
     }

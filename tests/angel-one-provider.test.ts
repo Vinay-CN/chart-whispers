@@ -15,6 +15,11 @@ const master = [
   ...stocks.slice(0, 101).map((s, i) => ({ symbol: s.symbol + '-EQ', token: String(i + 1), exch_seg: 'NSE' })),
   { name: 'NIFTY', symbol: 'Nifty 50', exch_seg: 'NSE', token: '99926000', instrumenttype: 'AMXIDX' },
   { symbol: 'S0-EQ', token: '700', exch_seg: 'BSE' },
+  ...['26JAN2027', '29DEC2026', '15DEC2026'].map((expiry, index) => ({
+    name: 'NIFTY', token: String(900 + index), exch_seg: 'NFO', instrumenttype: 'FUTIDX', expiry,
+  })),
+  { name: 'NIFTY', symbol: 'NIFTY22DEC2625000CE', token: '802', exch_seg: 'NFO',
+    instrumenttype: 'OPTIDX', expiry: '22DEC2026', strike: '2500000.0000' },
   ...['CE', 'PE'].map((side, i) => ({
     name: 'NIFTY', symbol: 'NIFTY29DEC2625000' + side, token: String(800 + i), exch_seg: 'NFO',
     instrumenttype: 'OPTIDX', expiry: '29DEC2026', strike: '2500000.0000',
@@ -28,6 +33,7 @@ function setup() {
   let unauthorized = false
   let rateLimited = false
   let missingOi = false
+  let futureOi = 750
   let loginCount = 0
   const requests: { at: number; tokens: string[]; auth?: string }[] = []
   const candleRequests: Record<string, string>[] = []
@@ -66,7 +72,7 @@ function setup() {
       return Response.json({ status: false, errorcode: 'AG8002', message: 'Sensitive broker error' })
     }
     return ok({ fetched: tokens.filter(token => token !== '3').map(token => ({
-      symbolToken: token, ltp: 100, opnInterest: missingOi && token === '800' ? undefined : 42,
+      symbolToken: token, ltp: 100, opnInterest: token === '901' ? futureOi : missingOi && token === '800' ? undefined : 42,
       ...(token === '1' ? { exchTradeTime: '17-Dec-2026 09:58:00' } : {}),
       ...(token === '4' ? { exchTradeTime: 'invalid', exchFeedTime: '17-Dec-2026 10:00:00' } : {}),
     })) })
@@ -76,7 +82,7 @@ function setup() {
   }, stocks, { http, now: () => now, sleep: async ms => { now += ms } })
   return { provider, requests, candleRequests, logins: () => loginCount, loads: () => masterLoads,
     expire: (count = 1) => { expirations = count }, advance: (at: number) => { now = at },
-    omitOi: () => { missingOi = true }, rejectHttp: () => { unauthorized = true }, limit: () => { rateLimited = true } }
+    future: (value: number) => { futureOi = value }, omitOi: () => { missingOi = true }, rejectHttp: () => { unauthorized = true }, limit: () => { rateLimited = true } }
 }
 
 it('resolves cash and index instruments at startup and paces batches of at most 50 symbols', async () => {
@@ -175,4 +181,24 @@ it('resolves a missing index only through an exact NSE cash lookup', async () =>
   expect(searched).toEqual([index.symbol, index.name])
   expect(provider.missingSymbols).toEqual([])
   expect(provider.tokenFor(index.symbol)).toBe('99929999')
+})
+
+it('keeps near-month futures separate from weekly options and caches one-minute observations by contract', async () => {
+  const run = setup()
+  const provider = await run.provider
+  expect(provider.getExpiry('NIFTY')).toBe('2026-12-29')
+  expect(provider.getOptionExpiry('NIFTY')).toBe('2026-12-22')
+  const first = await provider.getFuturesOi(['NIFTY', 'S0', 'NIFTY'])
+  expect(first).toEqual({ NIFTY: { current: { expiry: '2026-12-29', capturedAt: initial, openInterest: 750 } } })
+  expect(await provider.getFuturesOi(['NIFTY'])).toEqual(first)
+  expect(run.requests.map(request => request.tokens)).toEqual([['901']])
+  run.advance(initial + min)
+  run.future(805)
+  const samples = await provider.getFuturesOi(['NIFTY'])
+  expect(samples.NIFTY?.previous).toEqual(first.NIFTY?.current)
+  expect(samples.NIFTY?.current).toEqual({ expiry: '2026-12-29', capturedAt: initial + min, openInterest: 805 })
+  run.advance(time('2026-12-30', '10:00'))
+  expect((await provider.getFuturesOi(['NIFTY'])).NIFTY).toEqual({
+    current: { expiry: '2027-01-26', capturedAt: time('2026-12-30', '10:00'), openInterest: 42 },
+  })
 })
