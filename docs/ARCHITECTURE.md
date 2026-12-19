@@ -56,11 +56,11 @@ The demo works without these environment variables. To test the production PWA l
 
 ## Motion principles
 
-Use Motion for feedback within a screen. Prices update immediately and tint toward green or red for 300 ms. Dashboard rows and shared tab underlines settle in 200 ms. Status chips crossfade in 150 ms and the ladder marker uses a short, non-bouncy spring.
+Use Motion for feedback within a screen. Prices update immediately and tint toward green or red for 300 ms. Dashboard rows and shared tab underlines settle in 200 ms. Status chips crossfade in 150 ms and the ladder marker translates across its track with a 220 ms spring without overshoot. Moving the marker leaves the row layout unchanged.
 
 Filter panels and their backdrops use a 220 ms ease-out. The Watch Board fades up to eight cards with 30 ms between starts when filters change. Only the chart drag preview is eased, over 65 ms. The drag gesture still saves the exact pointer price. Edge badges fade in 150 ms. Page navigation stays immediate.
 
-With `prefers-reduced-motion: reduce`, show final states immediately, including updated text, the ladder marker, filters and chart geometry. The app uses Motion's lightweight React elements with layout support, the mini DOM animator for price and board fades, and a single shared preference subscription.
+The server render and first hydration pass are static. With `prefers-reduced-motion: reduce`, show final states immediately, including updated text, the ladder marker, sheets, tab underlines and chart geometry. The app uses Motion's lightweight React elements with layout support, the mini DOM animator for price and board fades, and a single shared preference subscription.
 
 ## Watch Board
 

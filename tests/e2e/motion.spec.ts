@@ -54,3 +54,46 @@ test('the filter drawer restores focus and leaves the selected layout ready to u
   await expect(page.getByRole('button', { name: /^Near support/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('group', { name: 'Level status' }).locator('.tab-underline')).toHaveCount(1)
 })
+
+test('a replacement grid staggers mounted cards and skips fades with reduced motion', async ({ page }) => {
+  await page.goto('/demo/board')
+  await expect(page.getByTestId('watch-chart')).toHaveCount(8)
+  const result = await page.getByRole('button', { name: '2×2', exact: true }).evaluate(button => {
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const delays = new Set<number>()
+    const started = performance.now()
+    if (button instanceof HTMLButtonElement) button.click()
+    return new Promise<{ reduced: boolean; delays: number[] }>(resolve => {
+      function sample() {
+        for (const card of document.querySelectorAll('.board-tile')) {
+          for (const animation of card.getAnimations()) {
+            const delay = animation.effect?.getTiming().delay
+            if (delay !== undefined) delays.add(delay)
+          }
+        }
+        if (performance.now() - started > 450) resolve({ reduced, delays: [...delays] })
+        else requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+    })
+  })
+  await expect(page.getByTestId('watch-chart')).toHaveCount(4)
+  expect(result.delays).toEqual(result.reduced ? [] : [0, 30, 60, 90])
+})
+
+test('mobile chart sheet restores focus on Escape and passes focus to an adopted level', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/demo/chart/RELIANCE')
+  const trigger = page.getByRole('button', { name: 'My levels', exact: true })
+  const sheet = page.getByRole('dialog', { name: 'Chart levels' })
+  await trigger.click()
+  await expect(sheet.getByRole('button', { name: 'Done' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(sheet).toBeHidden()
+  await expect(trigger).toBeFocused()
+  await trigger.click()
+  await sheet.getByRole('button', { name: 'References', exact: true }).click()
+  await sheet.getByRole('button', { name: 'Adopt PDH as my level' }).click()
+  await expect(sheet).toBeHidden()
+  await expect(page.getByRole('dialog', { name: 'Add level' }).locator('input:focus,select:focus')).toHaveCount(1)
+})

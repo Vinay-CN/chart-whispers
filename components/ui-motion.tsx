@@ -12,14 +12,15 @@ function subscribe(listener: () => void) {
   media.addEventListener('change', listener)
   return () => media.removeEventListener('change', listener)
 }
-const ReducedMotion = createContext(false)
+// Server markup and the first hydration pass are static until the browser preference is known.
+const ReducedMotion = createContext(true)
 export const useNoMotion = () => useContext(ReducedMotion)
 export const easeOut = [0.22, 1, 0.36, 1] as const
 export const positionTransition = { duration: .2, ease: easeOut }
 export const fadeTransition = { duration: .15, ease: 'easeOut' } as const
 
 export function WorkspaceMotion({ children }: { children: ReactNode }) {
-  const reduced = useSyncExternalStore(subscribe, reducedSnapshot, () => false)
+  const reduced = useSyncExternalStore(subscribe, reducedSnapshot, () => true)
   return <ReducedMotion.Provider value={reduced}>
     <LazyMotion features={domLayout} strict>{children}</LazyMotion>
   </ReducedMotion.Provider>
@@ -27,7 +28,9 @@ export function WorkspaceMotion({ children }: { children: ReactNode }) {
 
 export function TabUnderline({ group }: { group: string }) {
   const reduced = useNoMotion()
-  return <MotionIndicator aria-hidden="true" className="tab-underline" layoutId={reduced ? undefined : group} transition={positionTransition} />
+  if (reduced) return <i aria-hidden="true" className="tab-underline" />
+  return <MotionIndicator aria-hidden="true" className="tab-underline" layoutId={group} initial={false}
+    transition={{ layout: positionTransition }} />
 }
 
 export function FlashPrice({ price, live, children, testId }: {
