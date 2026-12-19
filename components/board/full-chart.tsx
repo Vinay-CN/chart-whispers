@@ -1,5 +1,6 @@
 'use client'
 
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { acceptQuote, positive } from '../../lib/core'
@@ -29,8 +30,8 @@ function newLevel(symbol: string, timeframe: Frame, price: number, kind: 'suppor
   return { id: crypto.randomUUID(), symbol, timeframe, kind, label, low: price, high: price, active: true, revision: 1, notes: '', tags: [] }
 }
 
-export function FullChart({ instrument, levels, frame, demo, backtest, ...actions }: ChartLevelActions & {
-  instrument: Instrument; levels: SavedLevel[]; frame: Frame; demo: boolean; backtest: BacktestAccess
+export function FullChart({ instrument, levels, frame, demo, backtest, database, ...actions }: ChartLevelActions & {
+  instrument: Instrument; levels: SavedLevel[]; frame: Frame; demo: boolean; backtest: BacktestAccess; database: SupabaseClient | null
 }) {
   const [timeframe, setTimeframe] = useState(frame)
   const [overlays, setOverlays] = useState<ChartOverlays>({ previousDay: true, periods: false, pivots: false, oi: false })
@@ -190,7 +191,7 @@ export function FullChart({ instrument, levels, frame, demo, backtest, ...action
           </div>
         </div>
         <div className="stock-plot">
-          <CandleChart symbol={symbol} name={instrument.name} price={price} bars={recent} levels={active} lines={displayed} anchor={anchor} full
+          <CandleChart symbol={symbol} name={instrument.name} price={price} quoteAt={accepted?.at} database={database} primaryChart bars={recent} levels={active} lines={displayed} anchor={anchor} full
             interaction={{ enabled: !busy && !draft && !sheetOpen, drawing, pick,
               move: level => { void run(() => persist([level])) } }} />
           {draft && <div className="chart-add-popover" role="dialog" aria-label="Add level" ref={popup}

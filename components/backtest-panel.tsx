@@ -50,6 +50,8 @@ function ReplayChart({ symbol, name, bars, levels, touches, demo, run }: {
     )
     return () => controller.abort()
   }, [wantsHistory, daily, error, demo, symbol, months, through])
+  const levelHistory = Object.fromEntries(run.rows.filter(row => row.result.level.symbol === symbol).map(({ level_id, result }) =>
+    [level_id, { touchedAt: result.touches.at(-1)?.at ?? null, rate: outcomeCounts(result.respected, result.broken).rate }]))
   const referenceBars = run.frame === '1D' ? bars : daily
   const lines = referenceBars ? referenceLines(referenceBars, through, { previousDay, pivots, oi: false }) : []
   return <>
@@ -59,7 +61,7 @@ function ReplayChart({ symbol, name, bars, levels, touches, demo, run }: {
       <label className="check"><input type="checkbox" checked={pivots} onChange={event => setPivots(event.target.checked)} />Pivots / CPR</label>
     </fieldset>
     {wantsHistory && !daily && <small role="status">{error ? 'Historical reference levels are unavailable.' : 'Loading daily candles…'}</small>}
-    <div className="backtest-plot"><CandleChart full {...{ symbol, name, bars, levels, lines, touches }} /></div>
+    <div className="backtest-plot"><CandleChart full history={levelHistory} {...{ symbol, name, bars, levels, lines, touches }} /></div>
   </>
 }
 

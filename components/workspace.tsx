@@ -193,7 +193,7 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
         journal={journal} levels={data.levels} templates={data.templates} add={!!add} /> : <h1>Levels</h1>)}
       {screen === 'board' && (ready ? <WatchBoard {...{ catalog, demo, userId, database }}
         levels={data.levels} initialBoards={boards} initialMode={data.distanceMode} threshold={data.approachPct} /> : <h1>Watch Board</h1>)}
-      {screen === 'chart' && instrument && <FullChart {...{ instrument, demo, frame, catalog, busy, persist, remove, run, journal, backtest }} levels={data.levels} />}
+      {screen === 'chart' && instrument && <FullChart {...{ instrument, demo, frame, catalog, busy, persist, remove, run, journal, backtest, database }} levels={data.levels} />}
       {screen === 'stats' && stats && <StatsPage history={stats} {...{ catalog, demo, busy, activity }}
         levels={data.levels} journal={journal.entries} access={backtest} review={(level, deactivate) =>
           void run(() => persist([deactivate ? { ...level, active: false } : { ...level, lastReviewedAt: new Date().toISOString() }]))} />}

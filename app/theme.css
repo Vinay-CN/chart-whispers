@@ -39,8 +39,12 @@
   --chart-down: #EB6A55;
   --chart-volume-up: rgba(76, 182, 139, 0.4);
   --chart-volume-down: rgba(235, 106, 85, 0.4);
-  --chart-support-zone: rgba(76, 182, 139, 0.12);
-  --chart-resistance-zone: rgba(235, 106, 85, 0.12);
+  --chart-up-focus: rgba(76, 182, 139, 0.55);
+  --chart-down-focus: rgba(235, 106, 85, 0.55);
+  --chart-volume-up-focus: rgba(76, 182, 139, 0.22);
+  --chart-volume-down-focus: rgba(235, 106, 85, 0.22);
+  --chart-support-zone: rgba(76, 182, 139, 0.14);
+  --chart-resistance-zone: rgba(235, 106, 85, 0.14);
   --backdrop: rgb(14 17 22 / 42%);
   --radius: 16px;
   --pill: 999px;
