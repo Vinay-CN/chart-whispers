@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { atr, references, oiLevels } from '../../lib/core'
+import { atr, references, oiLevels, freshOi, oiChange, referenceSnapshot } from '../../lib/core'
 import { bar, min, now, time } from './fixtures'
 
 const daily = (date: string, high: number, low: number, close: number) =>
@@ -47,4 +47,33 @@ it('chooses the lower strike on ties within a single current expiry and reports 
   expect(oiLevels(chain, '2027-01-26', now)).toBeNull()
   expect(oiLevels(chain, chain.expiry, now - 2 * min)).toBeNull()
   expect(oiLevels(chain, chain.expiry, time('2027-01-05'))).toBeNull()
+})
+
+it('attributes references to the latest completed source candle in each period, including holiday gaps', () => {
+  const periods = referenceSnapshot([
+    daily('2026-12-16', 110, 90, 100), daily('2026-12-15', 110, 90, 100),
+    daily('2026-12-11', 110, 90, 100), daily('2026-11-30', 100, 100, 100),
+    { ...daily('2026-12-17', 999, 10, 100), complete: false },
+  ], now, { holidays: ['2026-12-16'] })
+  expect(periods.source).toEqual({ timeframe: '1D', day: time('2026-12-15', '15:30'),
+    week: time('2026-12-11', '15:30'), month: time('2026-11-30', '15:30') })
+  expect(referenceSnapshot([], now).source).toEqual({ timeframe: '1D', day: null, week: null, month: null })
+})
+
+it('rejects expired, future, previous-session or three-minute-old OI and only compares matching contracts', () => {
+  const current = { capturedAt: now, expiry: '2026-12-29', openInterest: 125 }
+  const previous = { ...current, capturedAt: now - min, openInterest: 130 }
+  expect(oiChange(current, previous, now)).toBe(-5)
+  expect(oiChange(current, undefined, now)).toBeNull()
+  expect(oiChange(current, { ...previous, expiry: '2027-01-26' }, now)).toBeNull()
+  expect(oiChange(current, current, now)).toBeNull()
+  expect(oiChange(current, { ...previous, openInterest: -2 }, now)).toBeNull()
+  expect(oiChange({ ...current, openInterest: NaN }, previous, now)).toBeNull()
+  expect(oiChange(current, { ...previous, capturedAt: now - 10 * min }, now)).toBeNull()
+  expect(oiChange(current, previous, now + 3 * min)).toBeNull()
+  expect(freshOi(current, now + 3 * min - 1)).toBe(true)
+  expect(freshOi(current, now - 1)).toBe(false)
+  expect(freshOi({ ...current, expiry: '2026-12-16' }, now)).toBe(false)
+  expect(freshOi({ ...current, capturedAt: now - 1 }, now)).toBe(true)
+  expect(freshOi({ ...current, capturedAt: time('2026-12-16', '23:59') }, time('2026-12-17', '00:00'))).toBe(false)
 })

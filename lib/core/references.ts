@@ -1,4 +1,4 @@
-import { completed, day, positive, session, sessionDate, type Calendar, type Candle, type Timeframe } from './session'
+import { completed, day, minute, positive, session, sessionDate, type Calendar, type Candle, type Timeframe } from './session'
 
 function range(bars: readonly Candle[]) {
   if (!bars.length) return null
@@ -7,6 +7,10 @@ function range(bars: readonly Candle[]) {
 
 // Daily input is the available session history for one symbol, with close times in IST.
 export function references(history: readonly Candle[], now: number, calendar?: Calendar) {
+  return referenceSnapshot(history, now, calendar).values
+}
+
+export function referenceSnapshot(history: readonly Candle[], now: number, calendar?: Calendar) {
   const today = sessionDate(now)
   const date = new Date(today)
   const monday = date.getTime() - ((date.getUTCDay() + 6) % 7) * day
@@ -15,19 +19,23 @@ export function references(history: readonly Candle[], now: number, calendar?: C
   while (!session(previous, calendar)) previous -= day
   const days = history.filter(c => completed(c, '1D', now, calendar))
   const prior = days.find(c => sessionDate(c.closeAt) === sessionDate(previous))
-  const previousWeek = range(days.filter(c => {
+  const week = days.filter(c => {
     const date = Date.parse(sessionDate(c.closeAt))
     return date >= monday - 7 * day && date < monday
-  }))
-  const previousMonth = range(days.filter(c => sessionDate(c.closeAt).startsWith(lastMonth)))
-  if (!prior) return { previousDay: null, previousWeek, previousMonth, pivots: null, cpr: null }
+  })
+  const month = days.filter(c => sessionDate(c.closeAt).startsWith(lastMonth))
+  const previousWeek = range(week)
+  const previousMonth = range(month)
+  const asOf = (bars: Candle[]) => bars.length ? Math.max(...bars.map(bar => bar.closeAt)) : null
+  const source = { timeframe: '1D' as const, day: prior?.closeAt ?? null, week: asOf(week), month: asOf(month) }
+  if (!prior) return { source, values: { previousDay: null, previousWeek, previousMonth, pivots: null, cpr: null } }
 
   const { high, low, close } = prior
   const pivot = (high + low + close) / 3
   const width = high - low
   const bc = (high + low) / 2
   const tc = 2 * pivot - bc
-  return {
+  const values = {
     previousDay: { high, low }, previousWeek, previousMonth,
     pivots: {
       pivot, r1: 2 * pivot - low, s1: 2 * pivot - high,
@@ -37,6 +45,7 @@ export function references(history: readonly Candle[], now: number, calendar?: C
     },
     cpr: { bottom: Math.min(bc, tc), top: Math.max(bc, tc) },
   }
+  return { source, values }
 }
 
 export function atr(history: readonly Candle[], timeframe: Timeframe, now: number, period = 14, calendar?: Calendar) {
@@ -74,4 +83,21 @@ export function oiLevels(chain: Chain, currentExpiry: string, now: number) {
   const ageMs = now - chain.capturedAt
   if (chain.expiry !== currentExpiry || currentExpiry < sessionDate(now) || !Number.isFinite(ageMs) || ageMs < 0) return null
   return { expiry: currentExpiry, ageMs, call: maxStrike(chain.strikes, 'call'), put: maxStrike(chain.strikes, 'put') }
+}
+
+export const oiLifetime = 3 * minute
+export type OiSample = { expiry: string; capturedAt: number; openInterest: number }
+
+export function freshOi(sample: Pick<OiSample, 'expiry' | 'capturedAt'>, now: number) {
+  const age = now - sample.capturedAt
+  return age >= 0 && age < oiLifetime && sample.expiry >= sessionDate(now) &&
+    sessionDate(sample.capturedAt) === sessionDate(now)
+}
+
+// A change is between two observations, never across a roll, a session boundary or a collection gap.
+export function oiChange(current: OiSample, previous: OiSample | undefined, now: number) {
+  if (!previous || current.expiry !== previous.expiry || current.capturedAt <= previous.capturedAt ||
+    !freshOi(current, now) || !freshOi(previous, current.capturedAt) ||
+    ![current, previous].every(row => Number.isSafeInteger(row.openInterest) && row.openInterest >= 0)) return null
+  return current.openInterest - previous.openInterest
 }

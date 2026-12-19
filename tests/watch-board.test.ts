@@ -45,3 +45,11 @@ it('derives dashed reference groups from the previous session and available OI',
     ]),
   )
 })
+
+it('removes stale or future-dated OI levels from charts and adoption options', () => {
+  const now = time('2026-12-17')
+  for (const capturedAt of [now - 180_000, now + 1]) {
+    const oi = { status: 'ok' as const, expiry: '2026-12-29', capturedAt, call: 105, put: 98 }
+    expect(referenceLines([], now, { ...boardDefaults.overlays, oi: true }, oi)).toEqual([])
+  }
+})

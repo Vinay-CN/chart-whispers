@@ -1,5 +1,5 @@
 import type { Layout, LayoutItem } from 'react-grid-layout'
-import { positive, references, type Calendar } from '../core'
+import { freshOi, positive, references, type Calendar } from '../core'
 import type { Candle } from '../providers/types'
 import { timeframes } from './model'
 import { defaultFilters, statuses, type ScanFilters } from './scan'
@@ -99,7 +99,7 @@ export function referenceLines(daily: readonly Candle[], now: number, overlays: 
     })
     lines.push({ label: 'CPR low', price: ref.cpr.bottom, kind: 'pivot' }, { label: 'CPR high', price: ref.cpr.top, kind: 'pivot' })
   }
-  if (overlays.oi && oi?.status === 'ok') {
+  if (overlays.oi && oi?.status === 'ok' && freshOi(oi, now)) {
     if (oi.call !== null) lines.push({ label: 'Call OI', price: oi.call, kind: 'oi', role: 'resistance' })
     if (oi.put !== null) lines.push({ label: 'Put OI', price: oi.put, kind: 'oi', role: 'support' })
   }
