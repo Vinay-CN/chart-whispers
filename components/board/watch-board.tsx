@@ -16,11 +16,12 @@ import { ExpiryBadge, statusTone, formatChange, formatDistance, formatPrice, mar
 import { groupRows, SectorHeatmap } from '../sector-heatmap'
 import { UiIcon } from '../ui-icon'
 import { FlashPrice, useNoMotion } from '../ui-motion'
+import { FuturesChange } from '../futures-oi'
 import { useMarket } from '../use-market'
 import { BoardGrid } from './board-grid'
 import { CandleChart } from './chart'
 import { useChartData } from './use-chart-data'
-import { boundsAt } from '../../lib/core'
+import { freshOi, boundsAt } from '../../lib/core'
 import type { Candle } from '../../lib/providers/types'
 
 type Draft = { filters: BoardFilters; layout: BoardLayouts; name: string; active: string }
@@ -73,9 +74,11 @@ function Tile({ row, demo, filters, bars, daily, now, oi, oiError, database, cal
     <CandleChart symbol={row.symbol} bars={recent} levels={row.levels} lines={lines} price={row.price} quoteAt={row.quoteAt} database={database} />
     <footer className="tile-meta">
       <span className={'market-' + row.side}>{row.level ? row.level.label + ' ' + nearPrice + ' · ' + (row.distance ? distance + ' away' : 'At level') : 'Distance unavailable'}</span>
+      <FuturesChange samples={row.futuresOi} now={now} />
       <span>Lot {row.lot}{row.expiry && <> · <ExpiryBadge date={row.expiry} /></>}</span>
     </footer>
     {filters.overlays.oi && <small className="tile-footer">{oi?.status === 'ok' ?
+      !freshOi(oi, now) ? 'Option OI stale' :
       'OI · ' + oi.expiry + ' · ' + (demo ? 'Demo snapshot' : Math.max(0, Math.floor((now - oi.capturedAt) / 60_000)) + 'm old') :
       oi?.status === 'not_supported' ? 'OI not supported' : oi?.status === 'unavailable' || oiError ? 'OI unavailable' : 'Loading OI…'}</small>}
   </article>
@@ -187,7 +190,7 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
   function renderTile(symbol: string) {
     return <Tile row={bySymbol.get(symbol)!} demo={demo} filters={filters} database={database} calendar={details.market?.calendar}
       bars={details.market?.candles[symbol + ':' + filters.timeframe]}
-      daily={details.market?.candles[symbol + ':1D']} now={details.now || now} oi={details.oi[symbol]} oiError={details.oiError} />
+      daily={details.market?.candles[symbol + ':1D']} now={Math.max(details.now, now)} oi={details.oi[symbol]} oiError={details.oiError} />
   }
 
   const boardName = boards.find(board => board.id === draft.active)?.name ?? 'Watch Board'
