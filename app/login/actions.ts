@@ -10,7 +10,7 @@ export async function sendLink(form: FormData) {
   const email = String(form.get('email') ?? '').trim()
   if (!supabase || !origin || !email) redirect('/login?status=error')
   const { error } = await supabase.auth.signInWithOtp({
-    email, options: { emailRedirectTo: new URL('/auth/callback', origin).href },
+    email, options: { emailRedirectTo: new URL('/auth/callback', origin).href, shouldCreateUser: false },
   })
   redirect(error ? '/login?status=error' : '/login?status=sent')
 }

@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'csv-parse/sync'
 import { day, minute, positive, session, type Calendar, type Timeframe } from '../core'
@@ -17,7 +17,7 @@ function hash(input: string) {
 const cents = (n: number) => Math.round(n * 100) / 100
 let seedPrices: Map<string, number> | undefined
 
-export function readMockSeedPrices(path = join(process.cwd(), 'data/mock_seed_prices.csv')) {
+function readPriceFile(path: string) {
   const rows = parse(readFileSync(path, 'utf8'), {
     columns: true, comment: '#', comment_no_infix: true, skip_empty_lines: true, trim: true,
   }) as { symbol: string; price: string }[]
@@ -28,6 +28,16 @@ export function readMockSeedPrices(path = join(process.cwd(), 'data/mock_seed_pr
     prices.set(symbol, value)
   }
   return prices
+}
+
+export function readMockSeedPrices(path?: string) {
+  if (path) return readPriceFile(path)
+  const baseline = readPriceFile(join(process.cwd(), 'data/demo-price-baseline.csv'))
+  const snapshot = join(process.cwd(), 'data/demo-price-snapshot.csv')
+  if (existsSync(snapshot)) {
+    for (const [symbol, price] of readPriceFile(snapshot)) if (baseline.has(symbol)) baseline.set(symbol, price)
+  }
+  return baseline
 }
 
 export class MockProvider implements PriceProvider {

@@ -39,20 +39,21 @@ export function scanRows(levels: readonly SavedLevel[], catalog: Instrument[], m
     const candles = frames.flatMap(barsFor)
     const atrs = mode === 'atr' ? new Map(frames.map(tf => {
       const key = instrument.symbol + ':' + tf
-      return [tf, market?.atrBySeries ? market.atrBySeries[key] ?? null : atr(barsFor(tf), tf, now)]
+      return [tf, market?.atrBySeries ? market.atrBySeries[key] ?? null : atr(barsFor(tf), tf, now, 14, market?.calendar)]
     })) : null
     const result = scan(levels, quote, candles, now, threshold,
-      atrs ? tf => atrs.get(timeframeLabel(tf)) ?? null : undefined)
+      atrs ? tf => atrs.get(timeframeLabel(tf)) ?? null : undefined, market?.calendar)
     const chip = result.filters.broke_out_today ? 'Broke out' : result.filters.broke_down_today ? 'Broke down' :
       result.filters.in_zone ? 'In zone' : result.approaching ? 'Approaching' : 'Watching'
-    const accepted = acceptQuote(quote, now)
+    const accepted = acceptQuote(quote, now, undefined, market?.calendar)
+    const close = market?.isOpen === false ? market.closedPrices?.[instrument.symbol] : undefined
     const level = levels.find(level => level.id === result.nearest?.id)
     const bounds = accepted && level ? boundsAt(level, accepted.at) : null
     const change = accepted && raw?.previousClose !== undefined && positive(raw.previousClose)
       ? (accepted.price / raw.previousClose - 1) * 100 : undefined
     return {
-      ...instrument, levels, result, chip, distance: result.nearest?.distance ?? Infinity,
-      level, change, price: accepted?.price, quoteAt: accepted?.at, expiry: market?.expiry[instrument.symbol],
+      ...instrument, levels, result, chip: market?.isOpen === false ? 'Market closed' : chip, distance: result.nearest?.distance ?? Infinity,
+      level, change, price: accepted?.price ?? close?.price, quoteAt: accepted?.at ?? close?.at, expiry: market?.expiry[instrument.symbol],
       side: bounds && accepted ? accepted.price > bounds.high ? 'up' : accepted.price < bounds.low ? 'down' : 'flat' : 'flat',
     }
   }))

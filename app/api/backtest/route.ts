@@ -2,7 +2,7 @@ import { backtestRange } from '../../../lib/core/backtest'
 import { serverSupabase } from '../../../lib/db/server'
 import { demoTime } from '../../../lib/workspace/market'
 import { timeframes } from '../../../lib/workspace/model'
-import { demoProvider, instruments, liveProvider } from '../../../lib/workspace/server'
+import { demoProvider, instruments, liveWorkspace } from '../../../lib/workspace/server'
 
 export const runtime = 'nodejs'
 const symbols = new Set(instruments.map(item => item.symbol))
@@ -26,9 +26,10 @@ export async function POST(request: Request) {
   }
   const range = backtestRange(through, input.months)
   try {
-    const provider = input.demo ? demoProvider : await liveProvider()
+    const live = input.demo ? undefined : await liveWorkspace()
+    const provider = live?.provider ?? demoProvider
     const candles = await provider.getCandles(input.symbol, input.timeframe, new Date(range.from), new Date(range.through))
-    return Response.json({ candles, range }, { headers })
+    return Response.json({ candles, range, calendar: live?.calendar }, { headers })
   } catch {
     return Response.json({ error: 'Historical candles are unavailable for this symbol.' }, { status: 502, headers })
   }

@@ -1,5 +1,5 @@
 import type { Layout, LayoutItem } from 'react-grid-layout'
-import { positive, references } from '../core'
+import { positive, references, type Calendar } from '../core'
 import type { Candle } from '../providers/types'
 import { timeframes } from './model'
 import { defaultFilters, statuses, type ScanFilters } from './scan'
@@ -77,9 +77,9 @@ export type ReferenceLine = {
   role?: 'support' | 'resistance'
 }
 
-export function referenceLines(daily: readonly Candle[], now: number, overlays: ChartOverlays, oi?: OiResult) {
+export function referenceLines(daily: readonly Candle[], now: number, overlays: ChartOverlays, oi?: OiResult, calendar?: Calendar) {
   const lines: ReferenceLine[] = []
-  const ref = (overlays.previousDay || overlays.periods || overlays.pivots) && now > 0 && references(daily, now)
+  const ref = (overlays.previousDay || overlays.periods || overlays.pivots) && now > 0 && references(daily, now, calendar)
   if (ref && overlays.previousDay && ref.previousDay) {
     lines.push({ label: 'PDH', price: ref.previousDay.high, kind: 'day', role: 'resistance' },
       { label: 'PDL', price: ref.previousDay.low, kind: 'day', role: 'support' })

@@ -4,7 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request })
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
-  const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
   if (!url || !key || !request.cookies.getAll().some(cookie => cookie.name.startsWith('sb-'))) return response
   const client = createServerClient(url, key, {
     cookies: {
@@ -20,4 +20,4 @@ export async function proxy(request: NextRequest) {
   return response
 }
 
-export const config = { matcher: ['/', '/dashboard', '/levels', '/board', '/alerts', '/stats', '/chart/:path*', '/api/market', '/api/board-oi', '/api/backtest'] }
+export const config = { matcher: ['/', '/dashboard', '/levels', '/board', '/alerts', '/stats', '/chart/:path*', '/api/market', '/api/board-oi', '/api/backtest', '/api/market-stream', '/status'] }

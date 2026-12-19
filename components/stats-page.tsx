@@ -60,13 +60,13 @@ function StaleLevels({ demo, levels, busy, review, prefix }: {
   const [reviewClock] = useState(() => Date.now())
   const rows = active.flatMap(level => {
     const quote = market?.quotes[level.symbol]
-    const accepted = acceptQuote(quote ? toCoreQuote(quote) : null, now)
+    const accepted = acceptQuote(quote ? toCoreQuote(quote) : null, now, undefined, market?.calendar)
     const stale = staleLevel(level, level.lastReviewedAt ?? level.createdAt ?? null, reviewClock, accepted)
     return stale ? [{ level, ...stale }] : []
   })
   const unavailable = active.some(level => {
     const quote = market?.quotes[level.symbol]
-    return !quote || !acceptQuote(toCoreQuote(quote), now)
+    return !quote || !acceptQuote(toCoreQuote(quote), now, undefined, market?.calendar)
   })
   return <section className="summary-card stale-levels">
     <h2>Stale levels</h2>

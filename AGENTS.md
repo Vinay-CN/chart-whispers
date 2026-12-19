@@ -234,7 +234,7 @@ interface PriceProvider {
 - `AngelOneProvider` — Angel One SmartAPI. Log in with client code + PIN + TOTP from env. Map symbols → tokens via the scrip master. Batch LTP requests in chunks (check SmartAPI docs for the per-request limit and rate limits; respect them). Re-login daily when the session expires.
 - Select with env `PRICE_PROVIDER=mock|angel`.
 - Each quote contains price, an epoch-millisecond timestamp, and `quote_time_source` (`exchange` or `fetch`). Missing quotes are omitted. The core validates freshness.
-- UI throttles price updates to every 3 s. Worker polls every 60 s.
+- Authenticated scans use a server quote cache with a 5 s refresh target. A full chart uses the server chart stream with a 2 s polling fallback. The worker, when configured separately, polls every 60 s.
 - Support 5m, 15m, 1h, 1D and 1W candles. Fetch option-chain OI for the current expiry when the provider supports it. Show data freshness and unavailable values explicitly.
 
 ## 7. Full product screens and workflows
@@ -266,7 +266,7 @@ Post-v1 features: Telegram and Web Push delivery, per-level and global notificat
 - Secrets only in `.env.local` / host env vars. Commit `.env.example` with empty placeholders.
 - Never log, print, or commit broker credentials or future notification-channel secrets.
 - Broker credentials are used **only** in `/worker` and server-side code, never shipped to the browser.
-- Supabase service-role key only in the worker; the browser uses the anon key + RLS.
+- Use the Supabase publishable key with RLS for live v1. Live v1 does not require a Supabase secret or service role key.
 
 ## 10. Working rules for the agent
 

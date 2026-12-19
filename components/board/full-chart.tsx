@@ -49,7 +49,7 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
   const { market, now, error, oi, oiError } = useChartData(demo, [symbol], timeframe, {
     ...overlays, previousDay: true,
   }, true)
-  const lines = useMemo(() => referenceLines(market?.candles[symbol + ':1D'] ?? [], now, overlays, oi[symbol]),
+  const lines = useMemo(() => referenceLines(market?.candles[symbol + ':1D'] ?? [], now, overlays, oi[symbol], market?.calendar),
     [market, now, overlays, oi, symbol])
   const displayed = useMemo(() => lines.filter(line => !hidden.includes(line.label)), [lines, hidden])
   const bars = market?.candles[symbol + ':' + timeframe]
@@ -57,12 +57,14 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
   const saved = useMemo(() => levels.filter(level => level.symbol === symbol), [levels, symbol])
   const active = useMemo(() => saved.filter(level => level.active), [saved])
   const quote = market?.quotes[symbol]
-  const accepted = acceptQuote(quote ? toCoreQuote(quote) : null, now)
-  const price = accepted?.price
-  const at = accepted?.at ?? now
+  const accepted = acceptQuote(quote ? toCoreQuote(quote) : null, now, undefined, market?.calendar)
+  const closed = market?.isOpen === false
+  const closing = closed ? market.closedPrices?.[symbol] : undefined
+  const price = accepted?.price ?? closing?.price
+  const at = accepted?.at ?? closing?.at ?? now
   const lastKnown = price ?? bars?.at(-1)?.close
   const previous = quote?.previousClose
-  const change = price !== undefined && previous !== undefined && positive(previous) ? (price / previous - 1) * 100 : undefined
+  const change = accepted && price !== undefined && previous !== undefined && positive(previous) ? (price / previous - 1) * 100 : undefined
   const expiry = market?.expiry[symbol]
   const prefix = demo ? '/demo' : ''
   const { busy, persist, run } = actions
@@ -163,7 +165,7 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
         </div>
       </div>
       <div className="stock-quote">
-        <div><strong>{formatPrice(price)}</strong>
+        <div><strong>{formatPrice(price)}</strong>{closed && <span className="chip">Market closed</span>}
           {change !== undefined && <span className={'market-' + marketTone(change)}>{formatChange(change)}</span>}</div>
         <small>{instrument.sector} · Lot {instrument.lot}{expiry && <> · Expiry <ExpiryBadge date={expiry} /></>}</small>
       </div>
@@ -191,7 +193,7 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
           </div>
         </div>
         <div className="stock-plot">
-          <CandleChart symbol={symbol} name={instrument.name} price={price} quoteAt={accepted?.at} database={database} primaryChart bars={recent} levels={active} lines={displayed} anchor={anchor} full
+          <CandleChart symbol={symbol} name={instrument.name} price={price} quoteAt={accepted?.at ?? closing?.at} database={database} primaryChart bars={recent} levels={active} lines={displayed} anchor={anchor} full
             interaction={{ enabled: !busy && !draft && !sheetOpen, drawing, pick,
               move: level => { void run(() => persist([level])) } }} />
           {draft && <div className="chart-add-popover" role="dialog" aria-label="Add level" ref={popup}

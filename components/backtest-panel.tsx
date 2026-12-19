@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { sessionDate } from '../lib/core'
+import { sessionDate, type Calendar } from '../lib/core'
 import { backtest, missingCandles, replayCandles, type BacktestPeriod, type ReplayRange,
   type ReplayResult, type ReplaySettings, type Touch } from '../lib/core/backtest'
 import { outcomeCounts } from '../lib/core/stats'
@@ -20,7 +20,7 @@ export type BacktestRecord = {
 
 export type BacktestAccess = { settings: ReplaySettings; save: (rows: BacktestRecord[]) => Promise<void> }
 type Run = {
-  range: ReplayRange; months: BacktestPeriod; frame: Frame; scope: string; rows: BacktestRecord[]; unavailable: string[]
+  range: ReplayRange; months: BacktestPeriod; frame: Frame; scope: string; rows: BacktestRecord[]; unavailable: string[]; calendar?: Calendar
 }
 
 async function history(demo: boolean, symbol: string, timeframe: Frame, months: BacktestPeriod, signal: AbortSignal, through?: number) {
@@ -28,8 +28,8 @@ async function history(demo: boolean, symbol: string, timeframe: Frame, months: 
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ demo, symbol, timeframe, months, through }), signal,
   })
   if (!response.ok) throw new Error('Historical candles are unavailable.')
-  const { candles, range }: { candles: Candle[]; range: ReplayRange } = await response.json()
-  return { bars: replayCandles(candles, timeframe, range), range }
+  const { candles, range, calendar }: { candles: Candle[]; range: ReplayRange; calendar?: Calendar } = await response.json()
+  return { bars: replayCandles(candles, timeframe, range, calendar), range, calendar }
 }
 
 function ReplayChart({ symbol, name, bars, levels, touches, demo, run }: {
@@ -53,7 +53,7 @@ function ReplayChart({ symbol, name, bars, levels, touches, demo, run }: {
   const levelHistory = Object.fromEntries(run.rows.filter(row => row.result.level.symbol === symbol).map(({ level_id, result }) =>
     [level_id, { touchedAt: result.touches.at(-1)?.at ?? null, rate: outcomeCounts(result.respected, result.broken).rate }]))
   const referenceBars = run.frame === '1D' ? bars : daily
-  const lines = referenceBars ? referenceLines(referenceBars, through, { previousDay, pivots, oi: false }) : []
+  const lines = referenceBars ? referenceLines(referenceBars, through, { previousDay, pivots, oi: false }, undefined, run.calendar) : []
   return <>
     <fieldset className="overlay-controls actions replay-overlays">
       <legend>Historical reference levels at replay end</legend>
@@ -122,6 +122,7 @@ export function BacktestPanel({ demo, levels, catalog, symbol, defaultFrame = '1
     setMessage('')
     const symbols = [...new Set(inputs.map(level => level.symbol))]
     let range: ReplayRange | undefined
+    let calendar: Calendar | undefined
     let preview: { symbol: string; bars: Candle[] } | undefined
     const rows: BacktestRecord[] = []
     const unavailable: string[] = []
@@ -131,15 +132,16 @@ export function BacktestPanel({ demo, levels, catalog, symbol, defaultFrame = '1
       try {
         const data = await history(demo, ticker, frame, months, controller.signal, range?.through)
         range ??= data.range
+        calendar ??= data.calendar
         if (!data.bars.length) { unavailable.push(ticker); continue }
         preview ??= { symbol: ticker, bars: data.bars }
-        const missing = missingCandles(data.bars, frame, range)
+        const missing = missingCandles(data.bars, frame, range, calendar)
         for (const saved of inputs.filter(level => level.symbol === ticker)) {
           const { id, symbol, label, kind, trend_role, low, high, t1, t2, p1, p2, active, revision, timeframe } = saved
           const level = { id, symbol, label, kind, trend_role, low, high, t1, t2, p1, p2, active, revision, timeframe }
           rows.push({
             id: crypto.randomUUID(), level_id: id, timeframe: frame, from_at: new Date(range.from).toISOString(), to_at: new Date(range.through).toISOString(),
-            result: { ...backtest(level, data.bars, frame, range, access.settings), runId, level,
+            result: { ...backtest(level, data.bars, frame, range, access.settings, calendar), runId, level,
               months, scope: selection, unavailableSymbols: unavailable, candles: data.bars.length, missing, settings: access.settings, method: 'candle-range-v1' },
           })
         }
@@ -150,7 +152,7 @@ export function BacktestPanel({ demo, levels, catalog, symbol, defaultFrame = '1
     }
     if (range && preview) {
       setChart(preview)
-      setResult({ range, months, frame, scope: selection, rows, unavailable })
+      setResult({ range, months, frame, scope: selection, rows, unavailable, calendar })
       await save(rows)
     } else setMessage('No completed candles were available for the selected period.')
     setPending('')

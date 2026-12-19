@@ -13,6 +13,7 @@ test('homepage opens the seeded demo dashboard and shows navigation for built pa
   await page.getByRole('link', { name: 'Try demo mode' }).click()
   await expect(page).toHaveURL(/\/demo\/dashboard$/)
   await expect(page.getByRole('heading', { name: 'Near your levels' })).toBeVisible()
+  await expect(page.getByText('Demo prices', { exact: false }).first()).toBeVisible()
   await expect(page.getByTestId(/^symbol-/)).toHaveCount(8)
   const reliance = page.getByTestId('symbol-RELIANCE')
   await expect(reliance).toContainText('S1')
@@ -30,4 +31,14 @@ test('homepage opens the seeded demo dashboard and shows navigation for built pa
   }
   await navigation.getByRole('link', { name: 'Alerts' }).click()
   await expect(page.getByRole('heading', { name: 'Alerts' })).toBeVisible()
+})
+
+test('live market endpoints and diagnostics require a signed-in account', async ({ page, request }) => {
+  const body = { series: ['RELIANCE:1D'], quotesOnly: true }
+  expect((await request.post('/api/market', { data: { ...body, demo: false } })).status()).toBe(401)
+  expect((await request.get('/api/market-stream?symbol=RELIANCE')).status()).toBe(401)
+  const demo = await request.post('/api/market', { data: { ...body, demo: true } })
+  expect(await demo.json()).toMatchObject({ provider: 'mock', quotes: { RELIANCE: { price: expect.any(Number) } } })
+  await page.goto('/status')
+  await expect(page).toHaveURL(/\/login$/)
 })

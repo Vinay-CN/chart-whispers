@@ -1,13 +1,12 @@
-import { day, minute, positive, session, type Calendar, type Timeframe } from '../core'
+import { day, minute, positive, session, sessionDate, type Calendar, type Timeframe } from '../core'
 import { intervalFor, istOffset, marketMidnight, monday, weekly } from './bars'
 import { readSymbolUniverse, type Stock } from './catalog'
 import { runtime, SmartApi, type Credentials, type Runtime } from './smart-api'
+import { loadScripMaster, masterCachePath, type Scrip } from './scrip-master'
 import type { Candle, OptionChain, PriceProvider, PriceQuote } from './types'
 
-const masterUrl = 'https://margincalculator.angelone.in/OpenAPI_File/files/OpenAPIScripMaster.json'
 const batchSize = 50
 const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
-type Scrip = { name?: string; symbol?: string; token?: string; exch_seg?: string; instrumenttype?: string; expiry?: string; strike?: string }
 type FullQuote = { symbolToken: string; ltp: number; close?: number; exchTradeTime?: string; exchFeedTime?: string; opnInterest?: number }
 type QuoteBatch = { fetched?: FullQuote[] }
 type Historical = [string, number, number, number, number, number]
@@ -35,25 +34,63 @@ const indexNames: Record<string, string> = {
 export class AngelOneProvider implements PriceProvider {
   private constructor(private readonly api: SmartApi, private readonly instruments: Map<string, string>,
     private readonly options: Scrip[], private readonly expiries: Map<string, string[]>,
-    private readonly env: Runtime, private readonly calendar?: Calendar) {}
+    private readonly env: Runtime, private readonly calendar: Calendar | undefined,
+    readonly masterDate: string, private readonly catalog: readonly Stock[]) {}
+
+  private readonly lookups = new Map<string, Promise<string | undefined>>()
+  get missingSymbols() { return this.catalog.filter(stock => !this.instruments.has(stock.symbol)).map(stock => stock.symbol) }
+  private async resolve(symbol: string) {
+    const known = this.instruments.get(symbol)
+    if (known) return known
+    const row = this.catalog.find(stock => stock.symbol === symbol)
+    if (!row) return undefined
+    let pending = this.lookups.get(symbol)
+    if (!pending) {
+      pending = this.search(row).catch(() => {
+        this.lookups.delete(symbol)
+        return undefined
+      })
+      this.lookups.set(symbol, pending)
+    }
+    return pending
+  }
+
+  private async search(row: Stock) {
+    const index = row.instrument_type === 'index'
+    const aliases = new Set([compact(row.symbol), compact(row.name), indexNames[row.symbol],
+      row.symbol === 'NIFTYFPI' ? 'NIFTYINDIAFPI150' : undefined])
+    for (const term of new Set(index ? [row.symbol, row.name] : [row.symbol])) {
+      const entries = await this.api.get<{ exchange: string; tradingsymbol: string; symboltoken: string }[]>('search',
+        { exchange: 'NSE', searchscrip: term })
+      const found = Array.isArray(entries) && entries.find(entry => entry.exchange === 'NSE' && /^\d+$/.test(entry.symboltoken) &&
+        (index ? aliases.has(compact(entry.tradingsymbol)) : entry.tradingsymbol === row.symbol + '-EQ'))
+      if (found) {
+        this.instruments.set(row.symbol, found.symboltoken)
+        return found.symboltoken
+      }
+    }
+    return undefined
+  }
+
+  get masterStale() { return this.masterDate !== sessionDate(this.env.now()) }
+  async connect() {
+    await this.api.authenticate()
+    await Promise.all(this.missingSymbols.map(symbol => this.resolve(symbol)))
+  }
+  get connected() { return this.api.connected }
+  get instrumentCount() { return this.instruments.size }
+  tokenFor(symbol: string) { return this.instruments.get(symbol) }
+  streamCredentials() { return this.api.streamCredentials() }
 
   static async start(credentials: Credentials, stocks: readonly Stock[] = readSymbolUniverse(),
-    env = runtime, calendar?: Calendar) {
+    env = runtime, calendar?: Calendar, cacheFile = env === runtime ? masterCachePath() : undefined) {
     if (!Object.values(credentials).every(value => value.trim())) throw new Error('Missing Angel One credentials')
-    let master: unknown
-    try {
-      const response = await env.http(masterUrl, { signal: AbortSignal.timeout(45_000), cache: 'no-store' })
-      if (!response.ok) throw new Error()
-      master = await response.json()
-    } catch {
-      throw new Error('Could not load the Angel One public instrument master')
-    }
-    if (!Array.isArray(master)) throw new Error('Invalid Angel One instrument master')
+    const master = await loadScripMaster(env, stocks, cacheFile)
     const cash = new Map<string, string>()
     const indices = new Map<string, string>()
     const options: Scrip[] = []
     const expiries = new Map<string, string[]>()
-    for (const row of master as Scrip[]) {
+    for (const row of master.rows) {
       if (typeof row?.token !== 'string' || !/^\d+$/.test(row.token)) continue
       const exchange = row.exch_seg?.toUpperCase()
       if (exchange === 'NFO' && ['FUTSTK', 'FUTIDX'].includes(row.instrumenttype ?? '') && row.name) {
@@ -81,10 +118,12 @@ export class AngelOneProvider implements PriceProvider {
         ? indices.get(compact(stock.symbol)) ?? indices.get(indexNames[stock.symbol])
         : cash.get(stock.symbol.toUpperCase())
       if (token) mappings.set(stock.symbol, token)
+      else if (/^\d+$/.test(stock.angel_token)) mappings.set(stock.symbol, stock.angel_token)
     }
     if (!mappings.size) throw new Error('No NSE instruments matched the symbol catalog')
     for (const dates of expiries.values()) dates.sort()
-    return new AngelOneProvider(new SmartApi(credentials, env), mappings, options, expiries, env, calendar)
+    return new AngelOneProvider(new SmartApi(credentials, env), mappings, options, expiries, env, calendar,
+      master.date, stocks)
   }
 
   getExpiry(symbol: string) {
@@ -98,8 +137,8 @@ export class AngelOneProvider implements PriceProvider {
 
   async getLtp(symbols: readonly string[]): Promise<Partial<Record<string, PriceQuote>>> {
     const byToken = new Map<string, string[]>()
-    for (const symbol of new Set(symbols)) {
-      const token = this.instruments.get(symbol)
+    const resolved = await Promise.all([...new Set(symbols)].map(async symbol => [symbol, await this.resolve(symbol)] as const))
+    for (const [symbol, token] of resolved) {
       if (token) byToken.set(token, [...(byToken.get(token) ?? []), symbol])
     }
     const tokens = [...byToken.keys()]
@@ -135,7 +174,7 @@ export class AngelOneProvider implements PriceProvider {
   }
 
   async getCandles(symbol: string, timeframe: Timeframe, from: Date, to: Date) {
-    const token = this.instruments.get(symbol)
+    const token = await this.resolve(symbol)
     const start = from.getTime()
     const through = Math.min(to.getTime(), this.env.now())
     if (!token || !Number.isFinite(start) || !Number.isFinite(through) || start > through) return []
