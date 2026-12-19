@@ -15,13 +15,13 @@ export const metadata: Metadata = {
   icons: { apple: '/icon-192.png', icon: '/icon-192.png' },
 }
 
-export const viewport: Viewport = { themeColor: '#FFFFFF' }
+export const viewport: Viewport = { themeColor: '#0B0C0E' }
 
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
+    <html lang="en" data-theme="dark">
       <body>
         <WorkspaceMotion>
           <SiteHeader catalog={searchCatalog} />

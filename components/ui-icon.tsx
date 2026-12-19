@@ -10,6 +10,8 @@ const paths = {
   search: <><circle cx="10.5" cy="10.5" r="5.5"/><path d="m15 15 4 4"/></>,
   chevron: <path d="m6 9 6 6 6-6"/>,
   filters: <><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2" fill="var(--card)"/><circle cx="15" cy="17" r="2" fill="var(--card)"/></>,
+  add: <path d="M5 12h14M12 5v14"/>,
+  grip: <path d="M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1" strokeWidth="3"/>,
   user: <><circle cx="12" cy="8" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2"/></>,
 } satisfies Record<string, ReactNode>
 

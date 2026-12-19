@@ -54,7 +54,7 @@ With `prefers-reduced-motion: reduce`, show final states immediately, including 
 
 ## Watch Board
 
-Dashboard and Watch Board share the same scan and filter controls. The scanner receives quotes, the latest completed candle, and ATR per active level timeframe. This avoids downloading full histories for the entire watch list. The chart timeframe controls visible candles. Break filters and ATR continue to use each saved level’s timeframe.
+Dashboard and Watch Board share the same scan, filter controls and sector proximity heatmap. The heatmap counts symbols near support, near resistance or in a zone among those matching the current status and distance filters. Selecting a sector narrows the results while leaving other sector counts visible. The scanner receives quotes, the latest completed candle, and ATR per active level timeframe. This avoids downloading full histories for the entire watch list. The chart timeframe controls visible candles. Break filters and ATR continue to use each saved level’s timeframe.
 
 The board paginates before opening any charts. The 2 × 2 and 3 × 3 presets show up to 4 and 9 cards. The 4 × 4 and free layouts show up to 16. Only symbols on the page request chart histories and optional OI. The browser opens each chart canvas on intersection and polls the shared live snapshot every five seconds. On phones the page becomes a vertical swipe list with no drag handles.
 
@@ -82,7 +82,7 @@ The home page directs an authenticated user to Dashboard and offers the public d
 
 Dashboard rows link to the full chart and position each accepted quote on a ladder of active levels. Status tabs share the core predicates with the Watch Board. The Breakouts tab includes both breakout directions. Expanded rows use the same editor and persistence path as Levels. The daily percentage compares an accepted quote with the provider's previous close when available.
 
-The Dashboard activity cards use RLS-scoped alert events for the current Kolkata calendar date and resolved outcome counts for the last 30 trading sessions. These records support status and learning stats; external delivery is post-v1. Demo shows labelled examples. The workspace theme defines colors, radii, shadows and the locally hosted Inter font in `app/theme.css`.
+The Dashboard activity cards use RLS-scoped alert events for the current Kolkata calendar date and resolved outcome counts for the last 30 trading sessions. These records support status and learning stats; external delivery is post-v1. Demo shows labelled examples. The workspace opens in dark mode. The account menu saves the light or dark preference on the device. Both themes use flat panels, hairlines and locally hosted Inter with tabular figures from `app/theme.css`.
 
 ## Stats and historical replay
 

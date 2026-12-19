@@ -11,3 +11,13 @@ export const formatDistance = (distance: number, mode: 'percent' | 'atr') =>
 export function ExpiryBadge({ date }: { date?: string }) {
   return date ? <time className="chip" dateTime={date}>{expiry.format(new Date(date))}</time> : '—'
 }
+
+export function statusTone(status: string) {
+  switch (status) {
+    case 'Broke out': return 'up'
+    case 'Broke down': return 'down'
+    case 'In zone': return 'zone'
+    case 'Approaching': return 'approaching'
+    default: return 'neutral'
+  }
+}

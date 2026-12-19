@@ -74,7 +74,7 @@ flowchart LR
     Provider[PriceProvider] --> Scan[Quotes, latest closes and ATR]
     Levels[Saved active levels] --> Scan
     Scan --> Filters[Shared Dashboard and Watch Board filters]
-    Filters --> Heatmap[Sector proximity]
+    Filters --> Heatmap[Dashboard and Watch Board sector proximity]
     Filters --> Page[Up to 16 symbols per page]
     Page --> History[Visible-page candles and optional OI]
     History --> Charts[Lazy candlestick charts with volume and price lines]
