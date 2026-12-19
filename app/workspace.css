@@ -19,7 +19,9 @@
   display: grid; place-items: center; color: var(--muted); text-decoration: none; font-size: 14px; font-weight: 600;
   border-bottom: 2px solid transparent; white-space: nowrap;
 }
-.header-inner nav a[aria-current] { color: var(--up-ink); border-color: var(--accent); }
+.header-inner nav a[aria-current] { color: var(--up-ink); }
+.header-inner nav a, .scan-tabs button, .stock-chart :is(.chart-timeframes, .chart-panel-tabs) button { position: relative; }
+.tab-underline { position: absolute; inset: auto 0 -2px; height: 2px; background: var(--accent); pointer-events: none; }
 .nav-icon, .nav-short, .mobile-header-title { display: none; }
 .header-inner .search-trigger {
   border-radius: var(--pill); min-height: 36px; gap: 8px; background: var(--surface); color: var(--muted);
@@ -69,8 +71,8 @@ body:has(.watch-board) { background: var(--surface); }
   border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; padding: 10px 0;
   color: var(--muted); gap: 5px; font-size: 13px; font-weight: 600;
 }
-.scan-tabs button[aria-pressed=true] { border-color: var(--accent); color: var(--ink); }
-.scan-tabs button > span:last-child { font-size: 11px; color: var(--muted); }
+.scan-tabs button[aria-pressed=true] { color: var(--ink); }
+.scan-tabs button > span:last-of-type { font-size: 11px; color: var(--muted); }
 .scan-tabs .tab-short { display: none; }
 .dashboard-filters { padding-block: 4px; }
 .dashboard-filters button, .board-tools button { font-size: 12px; min-height: 35px; }
@@ -112,6 +114,12 @@ body:has(.watch-board) { background: var(--surface); }
 .avatar-2 { background: var(--purple-bg); color: var(--purple); }
 .dashboard-middle { min-width: 0; }
 .dashboard-signal { display: flex; gap: 5px 7px; flex-wrap: wrap; align-items: center; font-size: 12px; font-weight: 500; }
+.status-fade { position: relative; display: inline-flex; min-width: 0; }
+.status-layer { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.status-layer[aria-hidden=true] { position: absolute; inset: 0 auto auto 0; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .board-grid .react-grid-item, .board-grid.react-grid-layout { transition: none; }
+}
 .signal-label { color: var(--muted); }
 .signal-approaching + .signal-label { color: var(--warning-ink); }
 .signal-dot { width: 6px; height: 6px; border-radius: var(--pill); flex: none; background: var(--muted); }
@@ -124,7 +132,7 @@ body:has(.watch-board) { background: var(--surface); }
 .ladder-track::before { content: ""; position: absolute; top: 7px; inset-inline: 0; height: 2px; background: var(--line); border-radius: var(--pill); }
 .ladder-tick, .ladder-current { position: absolute; top: 7px; transform: translate(-50%, -50%); }
 .ladder-tick { width: 2px; height: 8px; background: currentColor; }
-.ladder-current { width: 8px; height: 8px; border: 1px solid var(--bg); border-radius: var(--pill); background: var(--ink); }
+.ladder-current { width: 8px; height: 8px; border: 1px solid var(--muted); border-radius: var(--pill); background: #fff; }
 .ladder-values { display: grid; grid-template-columns: repeat(var(--ladder-size), minmax(0, 1fr)); align-items: baseline; gap: 2px; text-align: center; }
 .ladder-values span { font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
 .tone-support { color: var(--up-ink); }
@@ -218,6 +226,7 @@ body:has(.watch-board) { background: var(--surface); }
     display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0; padding: 7px 4px calc(7px + env(safe-area-inset-bottom, 0px));
   }
   .header-inner nav a { min-height: 47px; place-content: center; justify-items: center; gap: 4px; border: 0; font-size: 11px; }
+  .header-inner nav .tab-underline { bottom: 0; }
   .nav-icon, .nav-short, .mobile-header-title { display: block; }
   .nav-short { line-height: 1; }
   .header-inner nav a:has(.nav-short) .nav-label { display: none; }
@@ -241,7 +250,7 @@ body:has(.watch-board) { background: var(--surface); }
   .scan-toolbar { flex-wrap: nowrap; margin-top: 2px; gap: 4px; }
   .scan-tabs { gap: 10px; scrollbar-width: none; }
   .scan-tabs button { font-size: 12px; gap: 3px; min-height: 37px; }
-  .scan-tabs button > span:last-child { font-size: 10px; }
+  .scan-tabs button > span:last-of-type { font-size: 10px; }
   .scan-tabs .tab-short { display: inline; }
   .scan-tabs .tab-long { display: none; }
   .dashboard-filters .filter-trigger { min-height: 30px; padding: 4px 6px; }

@@ -1,7 +1,11 @@
+'use client'
+
 import type { CSSProperties } from 'react'
+import { b as MotionMarker } from 'motion/react-m'
 import { boundsAt } from '../lib/core'
 import type { SavedLevel } from '../lib/workspace/model'
 import { formatPrice } from './market-format'
+import { useNoMotion } from './ui-motion'
 
 const compact = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 })
 
@@ -12,6 +16,7 @@ export function levelPrice(level: SavedLevel, at: number) {
 }
 
 export function LevelLadder({ levels, at, price }: { levels: readonly SavedLevel[]; at: number; price?: number }) {
+  const reduced = useNoMotion()
   const entries = levels.flatMap(level => {
     if (!at && level.kind === 'trendline') return []
     const bounds = boundsAt(level, at)
@@ -35,7 +40,9 @@ export function LevelLadder({ levels, at, price }: { levels: readonly SavedLevel
   return <div className="level-ladder level-chips" data-testid="level-ladder">
     <div className="ladder-track" aria-hidden="true">
       {ladder.map(({ level, role }, index) => <i className={'ladder-tick tone-' + role} key={level.id} style={{ left: tickPosition(index) + '%' }} />)}
-      {price !== undefined && <b className="ladder-current" style={{ left: pricePosition(price) + '%' }} />}
+      {price !== undefined && (reduced ? <b className="ladder-current" style={{ left: pricePosition(price) + '%' }} /> :
+        <MotionMarker className="ladder-current" initial={false} animate={{ left: pricePosition(price) + '%' }}
+          transition={{ type: 'spring', duration: .22, bounce: 0 }} />)}
     </div>
     <div className="ladder-values" style={{ '--ladder-size': ladder.length } as CSSProperties}>
       {[...ladder, ...extras].map(({ level, role }) => <span className={'tone-' + role} key={level.id} title={level.label + ' ' + levelPrice(level, at)}>

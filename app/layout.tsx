@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { ServiceWorker } from '../components/service-worker'
 import { SiteHeader } from '../components/site-header'
+import { WorkspaceMotion } from '../components/ui-motion'
 import { instruments } from '../lib/workspace/server'
 
 const searchCatalog = instruments.map(({ symbol, name }) => ({ symbol, name }))
@@ -22,8 +23,10 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body>
-        <SiteHeader catalog={searchCatalog} />
-        {children}
+        <WorkspaceMotion>
+          <SiteHeader catalog={searchCatalog} />
+          {children}
+        </WorkspaceMotion>
         <footer className="site-credit">
           <a href="https://www.tradingview.com/">Charts by TradingView</a>
           <span>TradingView Lightweight Charts™ · © 2025 TradingView, Inc.</span>

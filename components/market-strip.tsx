@@ -4,6 +4,7 @@ import { acceptQuote, marketOpen } from '../lib/core'
 import { toCoreQuote } from '../lib/providers/types'
 import { formatChange, formatNumber, marketTone } from './market-format'
 import { useMarket } from './use-market'
+import { FlashPrice } from './ui-motion'
 
 const indices = [
   ['NIFTY', 'NIFTY 50'], ['BANKNIFTY', 'BANK NIFTY'],
@@ -20,9 +21,10 @@ export function MarketStrip({ demo }: { demo: boolean }) {
       const accepted = quote && acceptQuote(toCoreQuote(quote), now, undefined, market?.calendar)
       const change = accepted && quote.previousClose && quote.previousClose > 0
         ? (accepted.price / quote.previousClose - 1) * 100 : undefined
+      const price = accepted?.price ?? market?.closedPrices?.[symbol]?.price
       return <div className="market-index" key={symbol}>
         <span className="market-index-name">{name}</span>
-        <strong>{accepted ? formatNumber(accepted.price) : market?.closedPrices?.[symbol] ? formatNumber(market.closedPrices[symbol]!.price) : '—'}</strong>
+        <FlashPrice price={price} live={!!accepted}>{price === undefined ? '—' : formatNumber(price)}</FlashPrice>
         {change !== undefined && <span className={'market-' + marketTone(change)}>{formatChange(change)}</span>}
       </div>
     })}

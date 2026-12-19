@@ -8,6 +8,7 @@ export default defineConfig({
   testDir: './tests/e2e',
   use: {
     baseURL,
+    reducedMotion: process.env.PLAYWRIGHT_REDUCED_MOTION === '1' ? 'reduce' : 'no-preference',
     ...devices['Desktop Chrome'],
   },
   webServer: {

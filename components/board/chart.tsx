@@ -1,6 +1,9 @@
 'use client'
 
 import { useEffect, useLayoutEffect, useId, useRef, useState, memo, type MouseEvent } from 'react'
+import { AnimatePresence } from 'motion/react-sync'
+import { animate } from 'motion'
+import { button as MotionBadge } from 'motion/react-m'
 import {
   CandlestickSeries, HistogramSeries, ColorType, CrosshairMode, LineStyle, createChart,
   type AutoscaleInfo, type IChartApi, type ISeriesApi, type MouseEventParams, type Time, type TickMarkType,
@@ -16,6 +19,7 @@ import { bindChartGestures, type ChartInteraction, type ChartPoint } from './cha
 import { chartPrimitive, levelBoundsText, levelLines, levelPercent, levelQuote, timestamp, type DrawData, type EdgeLevel } from './chart-levels'
 import { LevelTooltip, type LevelHistory } from './level-tooltip'
 import { levelPrice } from '../level-ladder'
+import { fadeTransition, useNoMotion } from '../ui-motion'
 
 const noBars: readonly Candle[] = []
 const noTouches: readonly Touch[] = []
@@ -69,6 +73,9 @@ export const CandleChart = memo(function CandleChart({ bars = noBars, levels, li
   const drawing = useRef<DrawData>({ bars: noBars, levels: [], lines: noLines, touches: noTouches })
   const gesture = useRef(interaction)
   useLayoutEffect(() => { gesture.current = interaction }, [interaction])
+  const reduced = useNoMotion()
+  const immediate = useRef(reduced)
+  useLayoutEffect(() => { immediate.current = reduced }, [reduced])
   const dragPreview = useRef<SavedLevel | null>(null)
   const [visible, setVisible] = useState(false)
   const [hovered, setHovered] = useState<number | null>(null)
@@ -176,6 +183,23 @@ export const CandleChart = memo(function CandleChart({ bars = noBars, levels, li
     series.attachPrimitive(primitive)
 
     const refresh = () => { nativeLines(drawing.current, dragPreview.current); redraw() }
+    let dragAnimation: ReturnType<typeof animate> | undefined
+    function paintPreview(level: SavedLevel | null) {
+      dragPreview.current = level
+      refresh()
+    }
+    function preview(level: SavedLevel | null) {
+      dragAnimation?.stop()
+      if (!level || immediate.current) { paintPreview(level); return }
+      const from = dragPreview.current ?? drawing.current.levels.find(entry => entry.id === level.id)
+      if (!from || from.low === level.low) { paintPreview(level); return }
+      // Shift all edges and anchors together. The gesture still saves the raw pointer target.
+      dragAnimation = animate(from.low - level.low, 0, { duration: .065, ease: 'easeOut', onUpdate: delta => {
+        if (immediate.current) { dragAnimation?.stop(); paintPreview(level); return }
+        paintPreview({ ...level, low: level.low + delta, high: level.high + delta,
+          p1: level.p1 === undefined ? undefined : level.p1 + delta, p2: level.p2 === undefined ? undefined : level.p2 + delta })
+      } })
+    }
     function crosshairMove(event: MouseEventParams) {
       const time = typeof event.time === 'number' ? event.time * 1000 : null
       if (full) setHovered(time)
@@ -203,12 +227,13 @@ export const CandleChart = memo(function CandleChart({ bars = noBars, levels, li
       if (pane) unbind = bindChartGestures({
         chart, pane, series, bars: () => drawing.current.bars, levels: () => drawing.current.levels,
         interaction: () => gesture.current,
-        preview: level => { dragPreview.current = level; refresh() },
+        preview,
       })
     }) : undefined
     instance.current = { chart, series, volume, volumeColor, candleColors, focus: null, lastData: null, refresh }
     return () => {
       if (frame !== undefined) cancelAnimationFrame(frame)
+      dragAnimation?.stop()
       unbind?.()
       if (edgeFrame !== undefined) cancelAnimationFrame(edgeFrame)
       chart.unsubscribeCrosshairMove(crosshairMove)
@@ -287,12 +312,16 @@ export const CandleChart = memo(function CandleChart({ bars = noBars, levels, li
     {canMount && full && displayBar && <ChartLegend name={name ?? symbol} bar={displayBar} prior={bars[displayIndex - 1]} />}
     {canMount && (['top', 'bottom'] as const).map(side => {
       const hidden = edges.filter(edge => edge.side === side).flatMap(edge => views.find(view => view.id === edge.id) ?? [])
-      return !!hidden.length && <div key={side} className={'chart-edge chart-edge-' + side} role="group"
+      const Badge = reduced ? 'button' : MotionBadge
+      return <div key={side} className={'chart-edge chart-edge-' + side} role="group" aria-hidden={!hidden.length || undefined}
         aria-label={side === 'top' ? 'Levels above view' : 'Levels below view'}>
-        {hidden.map(view => <button type="button" key={view.id} data-role={view.role}
-          data-price={side === 'top' ? view.low : view.high} onClick={reveal}>
-          {view.level.label} {levelBoundsText(view)} {side === 'top' ? '↑' : '↓'} {levelPercent(view.gap)}
-        </button>)}
+        <AnimatePresence>
+          {hidden.map(view => <Badge type="button" key={view.id} data-role={view.role}
+            data-price={side === 'top' ? view.low : view.high} onClick={reveal}
+            {...(!reduced && { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: fadeTransition })}>
+            {view.level.label} {levelBoundsText(view)} {side === 'top' ? '↑' : '↓'} {levelPercent(view.gap)}
+          </Badge>)}
+        </AnimatePresence>
       </div>
     })}
     {canMount && inspected && <LevelTooltip key={inspected.id} id={inspected.id} label={inspected.level.label}
