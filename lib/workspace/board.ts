@@ -1,5 +1,5 @@
 import type { Layout, LayoutItem } from 'react-grid-layout'
-import { positive, references, type Calendar } from '../core'
+import { freshOi, positive, referenceSnapshot, sessionDate, type Calendar } from '../core'
 import type { Candle } from '../providers/types'
 import { timeframes } from './model'
 import { defaultFilters, statuses, type ScanFilters } from './scan'
@@ -77,9 +77,23 @@ export type ReferenceLine = {
   role?: 'support' | 'resistance'
 }
 
+// API snapshots are immutable. Release the entry with its bars and invalidate it on IST date changes.
+const referenceCache = new WeakMap<readonly Candle[], {
+  date: string; calendar?: Calendar; snapshot: ReturnType<typeof referenceSnapshot>
+}>()
+
+export function dailyReferences(daily: readonly Candle[], now: number, calendar?: Calendar) {
+  const date = sessionDate(now)
+  const cached = referenceCache.get(daily)
+  if (cached?.date === date && cached.calendar === calendar) return cached.snapshot
+  const snapshot = referenceSnapshot(daily, now, calendar)
+  referenceCache.set(daily, { date, calendar, snapshot })
+  return snapshot
+}
+
 export function referenceLines(daily: readonly Candle[], now: number, overlays: ChartOverlays, oi?: OiResult, calendar?: Calendar) {
   const lines: ReferenceLine[] = []
-  const ref = (overlays.previousDay || overlays.periods || overlays.pivots) && now > 0 && references(daily, now, calendar)
+  const ref = (overlays.previousDay || overlays.periods || overlays.pivots) && now > 0 && dailyReferences(daily, now, calendar).values
   if (ref && overlays.previousDay && ref.previousDay) {
     lines.push({ label: 'PDH', price: ref.previousDay.high, kind: 'day', role: 'resistance' },
       { label: 'PDL', price: ref.previousDay.low, kind: 'day', role: 'support' })
@@ -99,7 +113,7 @@ export function referenceLines(daily: readonly Candle[], now: number, overlays: 
     })
     lines.push({ label: 'CPR low', price: ref.cpr.bottom, kind: 'pivot' }, { label: 'CPR high', price: ref.cpr.top, kind: 'pivot' })
   }
-  if (overlays.oi && oi?.status === 'ok') {
+  if (overlays.oi && oi?.status === 'ok' && freshOi(oi, now)) {
     if (oi.call !== null) lines.push({ label: 'Call OI', price: oi.call, kind: 'oi', role: 'resistance' })
     if (oi.put !== null) lines.push({ label: 'Put OI', price: oi.put, kind: 'oi', role: 'support' })
   }

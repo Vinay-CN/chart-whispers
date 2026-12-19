@@ -5,8 +5,9 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSPro
 import Link from 'next/link'
 import { acceptQuote, positive } from '../../lib/core'
 import { toCoreQuote } from '../../lib/providers/types'
-import { referenceLines, type ChartOverlays, type Frame, type ReferenceLine } from '../../lib/workspace/board'
+import { dailyReferences, referenceLines, type ChartOverlays, type Frame, type ReferenceLine } from '../../lib/workspace/board'
 import { timeframes, type Instrument, type SavedLevel } from '../../lib/workspace/model'
+import { FuturesChange } from '../futures-oi'
 import { ExpiryBadge, formatChange, formatPrice, marketTone } from '../market-format'
 import { BacktestPanel, type BacktestAccess } from '../backtest-panel'
 import { LevelEditor } from '../level-editor'
@@ -52,6 +53,7 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
   }, true)
   const lines = useMemo(() => referenceLines(market?.candles[symbol + ':1D'] ?? [], now, overlays, oi[symbol], market?.calendar),
     [market, now, overlays, oi, symbol])
+  const sourceTimes = dailyReferences(market?.candles[symbol + ':1D'] ?? [], now, market?.calendar).source
   const displayed = useMemo(() => lines.filter(line => !hidden.includes(line.label)), [lines, hidden])
   const bars = market?.candles[symbol + ':' + timeframe]
   const recent = useMemo(() => bars?.slice(-180), [bars])
@@ -114,9 +116,11 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
   function adopt(line: ReferenceLine) {
     const kind = line.role ?? (lastKnown !== undefined && line.price > lastKnown ? 'resistance' : 'support')
     const snapshot = oi[symbol]
+    const asOf = line.kind !== 'period' ? sourceTimes.day :
+      line.label.startsWith('Weekly') ? sourceTimes.week : sourceTimes.month
     const source = line.kind === 'oi' && snapshot?.status === 'ok'
       ? 'Provider OI · ' + referenceTime(snapshot.capturedAt) + ' · Expiry ' + snapshot.expiry
-      : 'Daily candles · ' + referenceTime(now)
+      : '1D candles' + (asOf ? ' · ' + referenceTime(asOf) : '')
     sheet.current?.close()
     cancel()
     setDraft({ level: { ...newLevel(symbol, timeframe, line.price, kind, line.label + ' reference'),
@@ -151,7 +155,7 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
         {panel === 'references' && <TabUnderline group="chart-panel-tab" />}</button>
     </div>
     {panel === 'levels' ? <ChartLevelPanel {...actions} levels={saved} active={active} at={at} price={price} /> :
-      <ChartReferencePanel {...{ lines, overlays, setOverlays, hidden, now, oiError, adopt, busy }} oi={oi[symbol]}
+      <ChartReferencePanel {...{ lines, overlays, setOverlays, hidden, now, sourceTimes, oiError, adopt, busy }} oi={oi[symbol]}
         toggle={label => setHidden(hidden.includes(label) ? hidden.filter(item => item !== label) : [...hidden, label])} />}
   </div>
 
@@ -170,6 +174,7 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
       <div className="stock-quote">
         <div><FlashPrice price={price} live={!!accepted}>{formatPrice(price)}</FlashPrice>{closed && <span className="chip">Market closed</span>}
           {change !== undefined && <span className={'market-' + marketTone(change)}>{formatChange(change)}</span>}</div>
+        <FuturesChange samples={market?.futuresOi?.[symbol]} now={now} />
         <small>{instrument.sector} · Lot {instrument.lot}{expiry && <> · Expiry <ExpiryBadge date={expiry} /></>}</small>
       </div>
     </header>

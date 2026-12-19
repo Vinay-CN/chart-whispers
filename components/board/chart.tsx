@@ -140,7 +140,12 @@ export const CandleChart = memo(function CandleChart({ bars = noBars, levels, li
       upColor: color('--chart-up'), downColor: color('--chart-down'),
       wickUpColor: color('--chart-up'), wickDownColor: color('--chart-down'),
       borderVisible: false, priceLineVisible: false, lastValueVisible: false,
-      priceFormat: { type: 'custom', minMove: .01, formatter: priceFormat.format },
+      priceFormat: {
+        type: 'custom', minMove: .01, formatter: priceFormat.format,
+        // On short cards, reserve the right scale for our price tags and the last trade.
+        tickmarksFormatter: (prices: readonly number[]) => full && element.clientWidth >= 450
+          ? prices.map(priceFormat.format) : prices.map(() => ''),
+      },
       autoscaleInfoProvider: (base: () => AutoscaleInfo | null) => {
         const candleFit = base()
         const data = drawing.current
@@ -166,7 +171,7 @@ export const CandleChart = memo(function CandleChart({ bars = noBars, levels, li
       const down = color(muted ? '--chart-down-focus' : '--chart-down')
       series.applyOptions({ upColor: up, downColor: down, wickUpColor: up, wickDownColor: down })
     }
-    const nativeLines = levelLines(series, color)
+    const nativeLines = levelLines(series, color, full)
     let edgeFrame: number | undefined
     let previousEdges: string | undefined
     let pendingEdges: EdgeLevel[] = []

@@ -1,4 +1,4 @@
-import { oiLevels } from '../../../lib/core'
+import { freshOi, oiLevels, oiLifetime } from '../../../lib/core'
 import { serverSupabase } from '../../../lib/db/server'
 import { demoTime } from '../../../lib/workspace/market'
 import { demoProvider, instruments, liveProvider } from '../../../lib/workspace/server'
@@ -6,7 +6,7 @@ import type { OiResult } from '../../../lib/workspace/board'
 
 const catalog = new Set(instruments.map(row => row.symbol))
 const cache = new Map<string, { at: number; result: OiResult }>()
-const freshness = 3 * 60_000
+const freshness = oiLifetime
 let inFlight: Promise<void> | undefined
 
 export async function POST(request: Request) {
@@ -22,15 +22,16 @@ export async function POST(request: Request) {
     typeof symbol === 'string' && catalog.has(symbol))
   try {
     const provider = data.demo ? demoProvider : await liveProvider()
-    const expiryFor = (symbol: string) => data.demo ? '2026-12-29' :
-      'getExpiry' in provider ? provider.getExpiry?.(symbol) : undefined
+    const expiryFor = (symbol: string) => 'getOptionExpiry' in provider
+      ? provider.getOptionExpiry?.(symbol) : provider.getExpiry?.(symbol)
     async function load(symbol: string, expiry: string | undefined): Promise<OiResult> {
       if (!expiry) return { status: 'unavailable' }
       try {
         const chain = await provider.getOptionChain(symbol, expiry)
         if (chain.status !== 'ok') return { status: chain.status }
-        const levels = oiLevels(chain, expiry, data.demo ? demoTime : Date.now())
-        return levels
+        const at = data.demo ? demoTime : Date.now()
+        const levels = oiLevels(chain, expiry, at)
+        return levels && freshOi(chain, at) && (levels.call !== null || levels.put !== null)
           ? { status: 'ok', call: levels.call, put: levels.put, expiry, capturedAt: chain.capturedAt }
           : { status: 'unavailable' }
       } catch {

@@ -54,7 +54,7 @@ export async function POST(request: Request) {
     snapshot.calendar = data.demo ? undefined : configuredMarket()
     snapshot.isOpen = marketOpen(now, snapshot.calendar)
     const live = data.demo ? undefined : await liveWorkspace()
-    const provider = live?.provider ?? demoProvider
+    const provider: PriceProvider = live?.provider ?? demoProvider
     if (live?.angel) {
       snapshot.warnings = [
         ...(live.angel.masterStale ? ['Using a saved copy of the Angel One instrument master.'] : []),
@@ -69,8 +69,7 @@ export async function POST(request: Request) {
           snapshot.lastTickAt = live?.prices.lastTickAt
           if (live?.prices.error) snapshot.degraded = true
         }, () => { snapshot.degraded = true })
-    for (const symbol of symbols) snapshot.expiry[symbol] = data.demo ? '2026-12-29' :
-      'getExpiry' in provider ? provider.getExpiry?.(symbol) : undefined
+    for (const symbol of symbols) snapshot.expiry[symbol] = provider.getExpiry?.(symbol)
     if (!quotesOnly && data.demo) {
       await Promise.all(series.map(async ({ key, symbol, frame }) => {
         const bars = demoHistory.get(key) ?? await provider.getCandles(symbol, frame, new Date(now - historyDays[frame] * day), new Date(now))
@@ -90,6 +89,9 @@ export async function POST(request: Request) {
       for (const row of series) put(row.key, row.frame, history.get(row.key)?.bars ?? [])
     }
     await prices
+    if (snapshot.isOpen && (scanOnly || data.chart === true) && provider.getFuturesOi) {
+      snapshot.futuresOi = await provider.getFuturesOi(symbols).catch(() => ({}))
+    }
     if (!data.demo) snapshot.now = Date.now()
   } catch {
     snapshot.degraded = true

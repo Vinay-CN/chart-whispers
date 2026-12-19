@@ -1,4 +1,4 @@
-import type { Candle as CoreCandle, Quote as CoreQuote, Timeframe } from '../core'
+import type { Candle as CoreCandle, OiSample, Quote as CoreQuote, Timeframe } from '../core'
 
 export type PriceQuote = {
   price: number
@@ -16,12 +16,15 @@ export function toCoreQuote(quote: PriceQuote): CoreQuote {
 }
 
 export type Candle = CoreCandle & { openAt: number; open: number; volume: number }
+export type FuturesOi = Partial<Record<string, { current: OiSample; previous?: OiSample }>>
 export type OptionChain =
   | { status: 'ok'; expiry: string; capturedAt: number; strikes: { strike: number; call?: number; put?: number }[] }
   | { status: 'not_supported' | 'unavailable'; reason: string }
 
 export interface PriceProvider {
   getExpiry?(symbol: string): string | undefined
+  getOptionExpiry?(symbol: string): string | undefined
+  getFuturesOi?(symbols: readonly string[]): Promise<FuturesOi>
   getLtp(symbols: readonly string[]): Promise<Partial<Record<string, PriceQuote>>>
   getCandles(symbol: string, timeframe: Timeframe, from: Date, to: Date): Promise<Candle[]>
   getOptionChain(symbol: string, expiry: string): Promise<OptionChain>

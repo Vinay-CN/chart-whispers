@@ -3,7 +3,7 @@ import { intervalFor, istOffset, marketMidnight, monday, weekly } from './bars'
 import { readSymbolUniverse, type Stock } from './catalog'
 import { runtime, SmartApi, type Credentials, type Runtime } from './smart-api'
 import { loadScripMaster, masterCachePath, type Scrip } from './scrip-master'
-import type { Candle, OptionChain, PriceProvider, PriceQuote } from './types'
+import type { Candle, FuturesOi, OptionChain, PriceProvider, PriceQuote } from './types'
 
 const batchSize = 50
 const months = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
@@ -17,6 +17,20 @@ function brokerTimestamp(input: string) {
   const month = months.indexOf(match[2].toUpperCase())
   if (month < 0) return NaN
   return Date.parse(match[3] + '-' + String(month + 1).padStart(2, '0') + '-' + match[1] + 'T' + match[4] + '+05:30')
+}
+
+function contractExpiry(row: Scrip) {
+  const match = /^(\d{2})([A-Z]{3})(\d{4})$/.exec(row.expiry?.toUpperCase() ?? '')
+  if (!match) return
+  const month = months.indexOf(match[2])
+  if (month >= 0) return match[3] + '-' + String(month + 1).padStart(2, '0') + '-' + match[1]
+}
+
+type Future = { expiry: string; token: string }
+
+function interestTime(row: FullQuote, fallback: number) {
+  const source = row.exchFeedTime || row.exchTradeTime
+  return source ? brokerTimestamp(source) : fallback
 }
 
 function requestTime(at: number) {
@@ -33,7 +47,8 @@ const indexNames: Record<string, string> = {
 
 export class AngelOneProvider implements PriceProvider {
   private constructor(private readonly api: SmartApi, private readonly instruments: Map<string, string>,
-    private readonly options: Scrip[], private readonly expiries: Map<string, string[]>,
+    private readonly options: Scrip[], private readonly futures: Map<string, Future[]>,
+    private readonly optionExpiries: Map<string, Set<string>>,
     private readonly env: Runtime, private readonly calendar: Calendar | undefined,
     readonly masterDate: string, private readonly catalog: readonly Stock[]) {}
 
@@ -89,21 +104,25 @@ export class AngelOneProvider implements PriceProvider {
     const cash = new Map<string, string>()
     const indices = new Map<string, string>()
     const options: Scrip[] = []
-    const expiries = new Map<string, string[]>()
+    const futures = new Map<string, Future[]>()
+    const optionExpiries = new Map<string, Set<string>>()
     for (const row of master.rows) {
       if (typeof row?.token !== 'string' || !/^\d+$/.test(row.token)) continue
       const exchange = row.exch_seg?.toUpperCase()
-      if (exchange === 'NFO' && ['FUTSTK', 'FUTIDX'].includes(row.instrumenttype ?? '') && row.name) {
-        const match = /^(\d{2})([A-Z]{3})(\d{4})$/.exec(row.expiry ?? '')
-        if (match) {
-          const month = months.indexOf(match[2])
-          if (month >= 0) {
-            const iso = match[3] + '-' + String(month + 1).padStart(2, '0') + '-' + match[1]
-            expiries.set(row.name, [...(expiries.get(row.name) ?? []), iso])
-          }
+      if (exchange === 'NFO' && row.name) {
+        const name = row.name.toUpperCase()
+        const expiry = contractExpiry(row)
+        if (!expiry) continue
+        if (['FUTSTK', 'FUTIDX'].includes(row.instrumenttype ?? '')) {
+          futures.set(name, [...(futures.get(name) ?? []), { expiry, token: row.token }])
+        }
+        if (['OPTSTK', 'OPTIDX'].includes(row.instrumenttype ?? '')) {
+          options.push(row)
+          const dates = optionExpiries.get(name) ?? new Set<string>()
+          dates.add(expiry)
+          optionExpiries.set(name, dates)
         }
       }
-      if (exchange === 'NFO' && ['OPTSTK', 'OPTIDX'].includes(row.instrumenttype ?? '')) options.push(row)
       if (exchange !== 'NSE' && exchange !== 'NSE_CM') continue
       const symbol = row.symbol?.toUpperCase()
       if (symbol?.endsWith('-EQ')) cash.set(symbol.slice(0, -3), row.token)
@@ -121,14 +140,55 @@ export class AngelOneProvider implements PriceProvider {
       else if (/^\d+$/.test(stock.angel_token)) mappings.set(stock.symbol, stock.angel_token)
     }
     if (!mappings.size) throw new Error('No NSE instruments matched the symbol catalog')
-    for (const dates of expiries.values()) dates.sort()
-    return new AngelOneProvider(new SmartApi(credentials, env), mappings, options, expiries, env, calendar,
+    for (const contracts of futures.values()) contracts.sort((a, b) => a.expiry.localeCompare(b.expiry))
+    return new AngelOneProvider(new SmartApi(credentials, env), mappings, options, futures, optionExpiries, env, calendar,
       master.date, stocks)
   }
 
-  getExpiry(symbol: string) {
-    const today = requestTime(this.env.now()).slice(0, 10)
-    return this.expiries.get(symbol)?.find(expiry => expiry >= today)
+  private nearFuture(symbol: string) {
+    const today = sessionDate(this.env.now())
+    return this.futures.get(symbol)?.find(row => row.expiry >= today)
+  }
+
+  getExpiry(symbol: string) { return this.nearFuture(symbol)?.expiry }
+
+  getOptionExpiry(symbol: string) {
+    const today = sessionDate(this.env.now())
+    return [...(this.optionExpiries.get(symbol) ?? [])].sort().find(date => date >= today)
+  }
+
+  private readonly observations: FuturesOi = {}
+  private readonly requestedAt = new Map<string, number>()
+
+  async getFuturesOi(symbols: readonly string[]): Promise<FuturesOi> {
+    const now = this.env.now()
+    const active = [...new Set(symbols)].flatMap(symbol => {
+      const contract = this.nearFuture(symbol)
+      return contract ? [{ symbol, ...contract }] : []
+    })
+    // Limit each scan to one batch on the same paced quote channel as the screener.
+    const last = (token: string) => this.requestedAt.get(token) ?? 0
+    const due = active.filter(row => now - last(row.token) >= minute)
+      .sort((a, b) => last(a.token) - last(b.token)).slice(0, batchSize)
+    if (due.length) {
+      for (const row of due) this.requestedAt.set(row.token, now)
+      const batch = await this.fetchBatch('NFO', due.map(row => row.token)).catch(() => undefined)
+      const byToken = new Map(batch?.fetched?.map(row => [row.symbolToken, row]))
+      const fetchedAt = this.env.now()
+      for (const { symbol, token, expiry } of due) {
+        const row = byToken.get(token)
+        if (!row || row.opnInterest === undefined || !Number.isSafeInteger(row.opnInterest) || row.opnInterest < 0) continue
+        const capturedAt = interestTime(row, fetchedAt)
+        const old = this.observations[symbol]?.current
+        const previous = old?.expiry === expiry ? old : undefined
+        if (!Number.isFinite(capturedAt) || capturedAt > fetchedAt || (previous && previous.capturedAt >= capturedAt)) continue
+        this.observations[symbol] = { current: { expiry, capturedAt, openInterest: row.opnInterest }, previous }
+      }
+    }
+    return Object.fromEntries(active.flatMap(({ symbol, expiry }) => {
+      const samples = this.observations[symbol]
+      return samples?.current.expiry === expiry ? [[symbol, samples]] : []
+    }))
   }
 
   private fetchBatch(exchange: 'NSE' | 'NFO', tokens: string[]) {
@@ -222,17 +282,23 @@ export class AngelOneProvider implements PriceProvider {
     }
     if (!contracts.size) return { status: 'not_supported', reason: 'SmartAPI lists no NFO option contracts for this symbol and expiry' }
     const tokens = [...contracts.keys()]
-    const capturedAt = this.env.now()
+    let capturedAt = this.env.now()
     const strikes = new Map<number, { strike: number; call?: number; put?: number }>()
     for (let i = 0; i < tokens.length; i += batchSize) {
       const batch = tokens.slice(i, i + batchSize)
       const response = await this.fetchBatch('NFO', batch)
-      const fetched = new Map((response?.fetched ?? []).map(row => [row.symbolToken, row.opnInterest]))
+      const fetched = new Map((response?.fetched ?? []).map(row => [row.symbolToken, row]))
       for (const token of batch) {
-        const oi = fetched.get(token)
-        if (oi === undefined || !Number.isSafeInteger(oi) || oi < 0) {
+        const row = fetched.get(token)
+        const oi = row?.opnInterest
+        if (!row || oi === undefined || !Number.isSafeInteger(oi) || oi < 0) {
           return { status: 'unavailable', reason: 'SmartAPI did not return OI for every listed contract' }
         }
+        const sourceTime = interestTime(row, capturedAt)
+        if (!Number.isFinite(sourceTime) || sourceTime > this.env.now()) {
+          return { status: 'unavailable', reason: 'Invalid option snapshot time' }
+        }
+        capturedAt = Math.min(capturedAt, sourceTime)
         const { strike, side } = contracts.get(token)!
         const entry = strikes.get(strike) ?? { strike }
         entry[side] = oi

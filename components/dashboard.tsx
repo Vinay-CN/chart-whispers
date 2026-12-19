@@ -13,6 +13,7 @@ import { ActiveFilters, FilterDrawer } from './filter-drawer'
 import { DistanceOptions, SectorOptions } from './scan-filters'
 import { LevelEditor } from './level-editor'
 import { LevelLadder, levelPrice } from './level-ladder'
+import { FuturesChange } from './futures-oi'
 import { useMarket } from './use-market'
 import { UiIcon } from './ui-icon'
 import { FlashPrice, StatusFade, TabUnderline, positionTransition, useNoMotion } from './ui-motion'
@@ -144,10 +145,12 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
               </div>
               <div className="dashboard-quote"><FlashPrice price={row.price} live={row.quoteAt !== undefined && market?.isOpen !== false}
                 testId="ltp">{formatPrice(row.price)}</FlashPrice>
-                {row.change !== undefined && <span className={'market-' + marketTone(row.change)} title="Change from previous close">{formatChange(row.change)}</span>}</div>
+                {row.change !== undefined && <span className={'market-' + marketTone(row.change)} title="Change from previous close">{formatChange(row.change)}</span>}
+                <FuturesChange samples={row.futuresOi} now={now} /></div>
             </Link>
             <details className="row-levels">
               <summary><span>All levels ({row.levels.length})</span> <UiIcon name="chevron" /></summary>
+              <small className="mobile-contract">Lot {row.lot} · Expiry <ExpiryBadge date={row.expiry} /></small>
               <ul>{row.levels.map(level => <li key={level.id}>
                 <span><strong>{level.label} {levelPrice(level, at)}</strong>
                   <small>{level.kind}{level.trend_role ? ' · ' + level.trend_role : ''} · {timeframeLabel(level.timeframe)}</small></span>

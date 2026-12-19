@@ -4,7 +4,7 @@ import { parse } from 'csv-parse/sync'
 import { day, minute, positive, session, type Calendar, type Timeframe } from '../core'
 import { intervalFor, marketMidnight, monday, weekly } from './bars'
 import { readSymbolUniverse, type Stock } from './catalog'
-import type { Candle, OptionChain, PriceProvider, PriceQuote } from './types'
+import type { Candle, FuturesOi, OptionChain, PriceProvider, PriceQuote } from './types'
 
 export { readSymbolUniverse, type Stock } from './catalog'
 export type { Candle, PriceProvider } from './types'
@@ -110,6 +110,19 @@ export class MockProvider implements PriceProvider {
       }
     }
     return isWeekly ? weekly(candles, start, through, this.calendar) : candles
+  }
+
+  getExpiry() { return '2026-12-29' }
+
+  async getFuturesOi(symbols: readonly string[]): Promise<FuturesOi> {
+    const now = this.now()
+    return Object.fromEntries([...new Set(symbols)].filter(symbol => this.symbols.has(symbol)).map(symbol => {
+      const base = 100_000 + hash(symbol + this.seed) % 900_000
+      const sample = (capturedAt: number) => ({
+        capturedAt, expiry: this.getExpiry(), openInterest: base + hash(symbol + Math.floor(capturedAt / minute)) % 4000,
+      })
+      return [symbol, { current: sample(now), previous: sample(now - minute) }]
+    }))
   }
 
   async getOptionChain(symbol: string, expiry: string): Promise<OptionChain> {

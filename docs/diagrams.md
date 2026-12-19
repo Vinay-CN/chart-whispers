@@ -56,6 +56,11 @@ flowchart LR
     Account --> Status[Signed-in provider status]
     Status --> Cache
     Cache --> Provider[Server PriceProvider]
+    Provider --> Futures[Near-month futures OI samples]
+    Futures -->|Same contract and session| Delta[Change between fresh observations]
+    Delta --> Dashboard
+    Delta --> Chart
+    Delta --> Board[Watch Board]
     Chart[Full symbol chart] --> Stream[Authenticated event stream]
     Stream --> Socket[Server SmartAPI WebSocket]
     Chart -->|Polling fallback| Market
@@ -89,7 +94,11 @@ flowchart LR
 ```mermaid
 flowchart LR
     Chart[Symbol chart] --> Market[PriceProvider candles, volume and quote]
-    Chart --> References[Core reference levels and optional provider OI]
+    Chart --> References[Reference panel]
+    Daily[Completed 1D candles] --> Source[Cached levels and source times]
+    Source --> References
+    Chain[Nearest option expiry] --> Fresh[Fresh maximum call and put strikes]
+    Fresh --> References
     Chart --> Renderer[Dark candles, volume and native price labels]
     References --> Renderer
     Levels --> Fit[Fit price scale to candles and active levels]

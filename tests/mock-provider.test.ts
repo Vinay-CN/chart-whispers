@@ -54,3 +54,15 @@ it('provides a deterministic option chain usable by the core OI calculation', as
   const levels = oiLevels(chain, expiry, at)!
   expect(levels.call).toBeGreaterThan(levels.put!)
 })
+
+it('provides two deterministic one-minute futures observations for every demo symbol', async () => {
+  const mock = new MockProvider(universe, 42, () => at)
+  const symbols = universe.map(row => row.symbol)
+  const samples = await mock.getFuturesOi([...symbols, 'UNKNOWN'])
+  expect(Object.keys(samples)).toHaveLength(symbols.length)
+  expect(samples).toEqual(await mock.getFuturesOi(symbols.reverse()))
+  for (const symbol of symbols) {
+    expect(samples[symbol]?.current.capturedAt).toBe(at)
+    expect(samples[symbol]?.previous?.capturedAt).toBe(at - 60_000)
+  }
+})

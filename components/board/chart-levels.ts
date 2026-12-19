@@ -35,7 +35,7 @@ export const levelBoundsText = ({ low, high }: { low: number; high: number }) =>
   low === high ? formatPrice(low) : formatPrice(low) + '–' + formatPrice(high)
 export const levelQuote = (data: DrawData) => data.price ?? (data.historical ? data.bars.at(-1)?.close : undefined)
 
-export function levelLines(series: Series, color: Color) {
+export function levelLines(series: Series, color: Color, full: boolean) {
   const handles = new Map<string, IPriceLine>()
   return (data: DrawData, preview: SavedLevel | null) => {
     const at = data.quoteAt ?? data.bars.at(-1)?.closeAt
@@ -60,7 +60,8 @@ export function levelLines(series: Series, color: Color) {
     }
     for (const line of data.lines) {
       put('reference:' + line.label, { price: line.price, color: color('--chart-reference'), title: line.label,
-        axisLabelColor: color('--chart-axis'), axisLabelTextColor: color('--chart-text'), lineStyle: LineStyle.Dotted, axisLabelVisible: true })
+        axisLabelColor: color('--chart-axis'), axisLabelTextColor: color('--chart-text'), lineStyle: LineStyle.Dotted,
+        axisLabelVisible: full && data.lines.length <= 6 })
     }
     const last = data.bars.at(-1)!
     put('price', { price: data.price ?? last.close, title: data.price === undefined ? 'Close' : '',
@@ -186,7 +187,7 @@ export function chartPrimitive(chart: IChartApi, series: Series, data: () => Dra
       context.setLineDash([])
       context.textBaseline = 'middle'
       context.font = '650 11px Inter, sans-serif'
-      const min = mediaSize.width < 320 ? 55 : 28
+      const min = 13
       const max = Math.max(min, mediaSize.height - 13)
       const step = Math.min(22, (max - min) / Math.max(1, pills.length - 1))
       let prior = min - step
