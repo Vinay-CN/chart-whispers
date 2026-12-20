@@ -13,6 +13,11 @@ import { Dashboard } from './dashboard'
 import { Levels } from './levels'
 import type { Board, Frame } from '../lib/workspace/board'
 
+import { applyDemoReview, type ReviewChange } from '../lib/core/review'
+import { saveReview } from '../lib/db/review'
+import { demoTime } from '../lib/workspace/market'
+
+const Review = dynamic(() => import('./review/review').then(module => module.Review))
 const WatchBoard = dynamic(() => import('./board/watch-board').then(module => module.WatchBoard), { loading: () => <h1>Watch Board</h1> })
 const StatsPage = dynamic(() => import('./stats-page').then(module => module.StatsPage))
 const FullChart = dynamic(() => import('./board/full-chart').then(module => module.FullChart))
@@ -54,7 +59,7 @@ function readDemo(cache: string | null, fallback: WorkspaceData): WorkspaceData 
 }
 
 export function Workspace({ demo, screen, initial, config, userId, catalog, add, boards, instrument, frame, activity, stats, journalUnavailable }: {
-  demo: boolean; screen: 'levels' | 'dashboard' | 'board' | 'chart' | 'stats'; initial: WorkspaceData; userId?: string
+  demo: boolean; screen: 'levels' | 'review' | 'dashboard' | 'board' | 'chart' | 'stats'; initial: WorkspaceData; userId?: string
   config: { url: string; key: string } | null; catalog: Instrument[]; add?: boolean
   boards: Board[]; instrument?: Instrument; frame: Frame; activity?: Activity; stats?: StatsHistory; journalUnavailable: boolean
 }) {
@@ -108,6 +113,20 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
     setData({ ...data, levels: [...data.levels.map(level => replacements.get(level.id) ?? level),
       ...saved.filter(level => !previous.has(level.id))] })
     if (!demo) router.refresh()
+  }
+
+  async function persistReview(changes: ReviewChange[]) {
+    if (!changes.length) throw new Error('Choose at least one level to review.')
+    if (demo) {
+      const latest = readDemo(read(), initial)
+      const ids = changes.filter(change => !change.previous).map(() => crypto.randomUUID())
+      const levels = applyDemoReview(latest.levels, changes, new Date(demoTime).toISOString(), ids)
+      setData({ ...latest, levels })
+      return
+    }
+    if (!database || !userId) throw new Error('Sign in to review your levels.')
+    setData({ ...data, levels: await saveReview(database, data.levels, changes) })
+    router.refresh()
   }
 
   async function remove(id: string) {
@@ -189,7 +208,8 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
   return (
     <main className="shell">
       {message && <p className="flash" role="status">{message}</p>}
-      {screen === 'levels' && (ready ? <Levels {...{ catalog, persist, remove, saveTemplate, run, busy }}
+      {screen === 'review' && (ready ? <Review {...{ catalog, demo, persistReview }} levels={data.levels} /> : <h1>Review</h1>)}
+      {screen === 'levels' && (ready ? <Levels {...{ catalog, demo, persist, remove, saveTemplate, run, busy }}
         journal={journal} levels={data.levels} templates={data.templates} add={!!add} /> : <h1>Levels</h1>)}
       {screen === 'board' && (ready ? <WatchBoard {...{ catalog, demo, userId, database }}
         levels={data.levels} initialBoards={boards} initialMode={data.distanceMode} threshold={data.approachPct} /> : <h1>Watch Board</h1>)}

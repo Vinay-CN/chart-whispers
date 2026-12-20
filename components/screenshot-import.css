@@ -1,0 +1,6 @@
+.shot-import { min-width: 0; }
+.shot-import .actions > *, .shot-import input { min-width: 0; max-width: 100%; }
+.shot-image { position: relative; }
+.shot-image canvas { width: 100%; display: block; cursor: crosshair; }
+.shot-image span, .shot-image i { position: absolute; left: 0; right: 0; border-top: 2px dashed var(--warning); color: var(--warning); pointer-events: none; }
+.shot-image i { border-color: var(--up); }

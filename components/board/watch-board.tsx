@@ -1,6 +1,6 @@
 'use client'
 
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
 import { animate } from 'motion/mini'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -126,6 +126,19 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
   const pageSize = filters.preset === 'free' ? chartLimit : presets[filters.preset] ** 2
   const pages = Math.max(1, Math.ceil(ordered.length / pageSize))
   const current = Math.min(page, pages - 1)
+  useEffect(() => {
+    function paginate(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey ||
+        document.querySelector('dialog[open]') || event.target instanceof HTMLElement &&
+        event.target.closest('input,textarea,select,[contenteditable]')) return
+      if (event.key === '[' && current > 0) setPage(current - 1)
+      else if (event.key === ']' && current + 1 < pages) setPage(current + 1)
+      else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', paginate)
+    return () => window.removeEventListener('keydown', paginate)
+  }, [current, pages])
   const shown = ordered.slice(current * pageSize, (current + 1) * pageSize)
   const groups = groupRows(shown, filters.group)
   const bySymbol = new Map(shown.map(row => [row.symbol, row]))

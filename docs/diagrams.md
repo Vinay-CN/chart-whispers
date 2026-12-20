@@ -50,6 +50,13 @@ flowchart LR
     Account[Signed-in routes] --> Auth[Supabase magic link]
     Account --> RLS[Supabase levels and templates with RLS]
     Account --> Activity[Dashboard status events and outcomes with RLS]
+    Sheet[Review grid, paste or CSV] --> Preview[Review preview]
+    Preview --> Review[Core review changes]
+    Market --> Speed[Speed review chart and suggestions]
+    Speed --> Review
+    Review -->|Demo batch| Browser
+    Review -->|Authenticated batch| RPC[save_level_review transaction]
+    RPC --> RLS
     IndexStrip[Workspace index strip] -->|Quotes only| Market
     Account --> Market[Market route with demo and authenticated modes]
     Market --> Cache[Server quote and candle caches]
@@ -132,4 +139,18 @@ flowchart LR
     Levels --> Replay
     Replay --> Results[Counts and dark chart with touch markers]
     Results --> Save[Owned backtest runs or demo storage]
+```
+
+### Screenshot import
+
+```mermaid
+flowchart LR
+  Image[Local image] --> Canvas[Canvas and two price anchors]
+  Canvas --> Click[Manual line clicks]
+  Canvas --> Worker[Local OpenCV.js Web Worker]
+  Worker --> Rows[Horizontal row candidates]
+  Rows --> Prices[Linear calibration]
+  Click --> Prices
+  Prices --> Confirm[Individual price confirmations]
+  Confirm --> Save[Existing level save path]
 ```
