@@ -21,6 +21,7 @@
 | 2026-12-19 | Codex CLI | GPT-6.3 Astra | Ultra (parallel subagents) | Ultra was chosen to parallelise the remaining Build work. The charts subagent implemented W2. The lead rebased and verified the charts. | W2 Keep the TradingView v5 level overlays legible on desktop and mobile, protect the legend and axis labels, and expose candle and open-interest freshness. | 60 Vitest and 46 production Playwright tests passed, including drag, fit, edge badges, four labeled levels and reference adoption. Core line coverage 99.62%. Verified screens at 1440px and 390px. [Screenshots](screenshots/chart-visibility/). | [#71](https://github.com/Vinay-CN/chart-whispers/issues/71) · [9216c16](https://github.com/Vinay-CN/chart-whispers/commit/9216c1655523f66e6633aea1f5f25d83edd98949) |
 | 2026-12-20 | Codex CLI | GPT-6.3 Astra | Ultra (parallel subagents) | Ultra was chosen to parallelise the remaining Build work. The review subagent implemented the review grid, parsing, speed mode and batch RPC. The lead implemented screenshot import and shortcuts, integrated changes and verified the screens. | W3 Carry forward active levels, filter pending reviews, paste sheets with a diff, and apply changes in one transaction. Add chart speed mode, suggestions, sector review, CSV tools, local screenshot calibration and shortcut help. | 84 Vitest tests, 52 production Playwright tests and 7 local PostgreSQL checks passed, including 920 prices in one transaction. Verified at 1440px and 390px. [Screenshots](screenshots/rapid-review/). | [#72](https://github.com/Vinay-CN/chart-whispers/issues/72) · [a443877](https://github.com/Vinay-CN/chart-whispers/commit/a443877386791ef2dd48853e8fa59bcca6b8c28c) |
 | 2026-12-20 | Codex CLI | GPT-6.3 Astra | Ultra (parallel subagents) | Ultra was chosen to parallelise the remaining Build work. The lead implemented W4 settings, review, export, account deletion and verification. The premium subagent audited Stats and added pagination and consistent activity reporting. | W4 Align the Dashboard and Stats session windows, paginate levels, configure stale-level review, focus individual reminders on mobile and export or delete an account. | 88 Vitest tests, 55 production Playwright tests and 13 local PostgreSQL checks passed. Verified 7/30/90 sessions and the RELIANCE 3M daily replay, with screens at 1440px and 390px. [Screenshots](screenshots/stats-history/). | [#73](https://github.com/Vinay-CN/chart-whispers/issues/73) · [92e190b](https://github.com/Vinay-CN/chart-whispers/commit/92e190b0893a0e5fe56faaca6b4cfb9f98010bc5) |
+| 2026-12-20 | Codex CLI | GPT-6.3 Astra | Ultra (parallel subagents) | Ultra was chosen to parallelise the remaining Build work. The premium subagent implemented motion. The charts and offline subagents implemented reconciliation. The lead integrated W1–W5, fixed the loading shift and verified signed-in screens. | W5 Use Motion for price, ranking, marker, sheet and tab feedback. Keep reduced motion static, anchor the price list during loading, check Review authentication per request and reconcile queued level edits with explicit conflict handling. | 95 Vitest tests, 59 Playwright tests in each motion mode and 17 isolated database assertions passed. Checked both widths and local signed-in fixtures. Lighthouse scored 99 mobile and 99 desktop. [Screenshots](screenshots/motion-polish/). | [#74](https://github.com/Vinay-CN/chart-whispers/issues/74) · [d8432a7](https://github.com/Vinay-CN/chart-whispers/commit/d8432a755d2c871bf2a6ce67ee6c2723a312a3e7) |
 
 ## Screenshots
 
@@ -60,3 +61,30 @@ Level visibility comparisons: [symbol before](screenshots/levels-visibility/befo
 ## Notes
 
 The branch started at `f7ccf14` after scaffold PRs #47 and #50 merged. Reproduce with `npm test` and `npm test -- --coverage`. V8 counted 178 lines, 227 statements, 42 functions and 260 branches. The re-export file has no executable statements.
+
+## Integrated Build verification
+
+The premium subagent implemented W1, assisted the W4 activity audit and implemented W5 motion. The charts subagent implemented W2 and began the W5 offline database and reconciliation work. The review subagent implemented W3 rapid entry. The offline subagent completed the W5 sync controls and checks. The lead implemented the W3 screenshot and shortcut flows, W4 review and account controls, and the W5 loading and session fixes, then rebased and verified the workstreams in order.
+
+The dark mockup files were absent on main. W1 used the existing desktop, phone and board layouts with the owner's dark tokens. The real catalog contained 224 instruments. The W3 database check separately used 230 synthetic symbols to exercise a batch of 920 prices. The hosted database and a live exchange session were outside these local checks.
+
+| Workstream | Pull request | Vitest | Production Playwright | Screens |
+|---|---|---:|---:|---|
+| Premium workspace | [#75](https://github.com/Vinay-CN/chart-whispers/pull/75) | 55 | 43 | [Dashboard](screenshots/premium-ui/dashboard-1440.jpg) · [Board](screenshots/premium-ui/board-390.jpg) |
+| Chart visibility | [#76](https://github.com/Vinay-CN/chart-whispers/pull/76) | 60 | 46 | [Desktop](screenshots/chart-visibility/chart-1440.jpg) · [Phone](screenshots/chart-visibility/chart-390.jpg) |
+| Rapid entry | [#77](https://github.com/Vinay-CN/chart-whispers/pull/77) | 84 | 52 | [Grid](screenshots/rapid-review/review-1440.jpg) · [Paste](screenshots/rapid-review/paste-390.jpg) · [Speed mode](screenshots/rapid-review/speed-1440.jpg) |
+| Stats and backtests | [#78](https://github.com/Vinay-CN/chart-whispers/pull/78) | 88 | 55 | [Stats](screenshots/stats-history/stats-390.jpg) · [Replay](screenshots/stats-history/backtest-1440.jpg) |
+| Motion and offline edits | [Issue #74](https://github.com/Vinay-CN/chart-whispers/issues/74) | 95 | 59 standard and 59 reduced | [Recording](screenshots/motion-polish/demo.mp4) · [Phone](screenshots/motion-polish/dashboard-390.jpg) · [Fixture status](screenshots/motion-polish/status-1440.jpg) |
+
+All five production builds passed lint and strict TypeScript checks. Playwright used Chromium at 1440px and 390px, including opt-in screenshot cases. Final core coverage was 99.50% lines and 98.59% branches. Seventeen database assertions passed in isolated PGlite with fixture auth roles. In a separate local HTTP fixture, an offline RELIANCE change conflicted with another device's note. Choosing the device version synced the edit and reloaded revision 2. A second browser context loaded a board saved in the first. All nine signed-in routes, including Status, were checked on both viewports with the mock provider. No hosted credentials were used. Signed-in Stats consumes stored outcomes. The standalone provider initialization command does not generate history.
+
+### Dashboard performance
+
+Lighthouse 13.9.1 measured the local production `/demo/dashboard` in headless Chromium. The first run scored 96 mobile and 88 desktop. A loading paragraph above the list moved every row as prices arrived. Moving feedback into the existing status column reduced layout shift. A Playwright regression now holds the quote response and checks the list position before and after release.
+
+| Preset | Final performance | LCP | CLS | Total blocking time |
+|---|---:|---:|---:|---:|
+| Mobile | 99 | 1.1 s | 0.061 | 10 ms |
+| Desktop | 99 | 0.3 s | 0.075 | 0 ms |
+
+Run `npm run build` and `npm start` with mock prices. Run Lighthouse against the demo Dashboard using the default mobile preset, then repeat with `--preset=desktop`. These local lab results do not measure live broker latency. The final Watch Board filter took 45 ms with 16 demo charts mounted in both Playwright runs.
