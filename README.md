@@ -88,3 +88,11 @@ Open Settings from the account menu. Set a review interval in days and choose pe
 **Export all data** downloads `chart-whispers.json` with `schema: 1`, an ISO export time, a demo flag and arrays for levels, settings, boards, alert events, outcomes, journal entries, templates and backtest runs. Live exports use database column names and include reference, OI and per-level settings rows. Credentials, device secrets and worker checkpoints are excluded. Demo exports use the browser's saved records and example activity. Keep the file private.
 
 Apply the workspace-controls migration before using live export or deletion. To permanently erase a signed-in account, type DELETE and press the confirmation button. This removes the account, records, subscriptions and worker checkpoints. Downloaded backups remain on your device.
+
+### Offline edits and rollout
+
+Apply the three migrations for signed-in review, account controls and offline levels in timestamp order with `npx supabase db push` on the linked project. An already deployed hosted project needs these functions before the new controls will work. The public demo uses local storage and needs no database setup.
+
+A signed-in tab can queue level additions, edits and deletions on a trusted device. Reconnect using the same account to sync. If the record changed elsewhere, compare the two versions before deciding which to keep. Resolve pending changes before a bulk review or export. Clearing site data removes unsynced drafts. The installed demo can reopen visited charts offline. Signed-in navigation, bulk review, settings, journal, board and backtest saves need connectivity.
+
+The app reads live Stats from recorded outcomes. Historical replays are separate. This build does not start a background collector for new live outcomes. Without a configured history producer, a new account shows an empty rate.

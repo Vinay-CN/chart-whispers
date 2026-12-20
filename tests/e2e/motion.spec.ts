@@ -97,3 +97,25 @@ test('mobile chart sheet restores focus on Escape and passes focus to an adopted
   await expect(sheet).toBeHidden()
   await expect(page.getByRole('dialog', { name: 'Add level' }).locator('input:focus,select:focus')).toHaveCount(1)
 })
+
+test('the first quote batch keeps the list anchored on desktop and mobile', async ({ page }) => {
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    let release!: () => void
+    const wait = new Promise<void>(resolve => { release = resolve })
+    await page.route('**/api/market', async route => {
+      if (route.request().postDataJSON()?.scanOnly) await wait
+      await route.continue()
+    })
+    await page.goto('/demo/dashboard')
+    await page.evaluate(() => document.fonts.ready)
+    const list = page.locator('.dashboard-list')
+    await expect(list).toHaveAttribute('aria-busy', 'true')
+    await expect(page.locator('.market-context')).toContainText('Market open')
+    const before = await list.boundingBox()
+    release()
+    await expect(list).toHaveAttribute('aria-busy', 'false')
+    expect(Math.abs((await list.boundingBox())!.y - before!.y)).toBeLessThan(2)
+    await page.unroute('**/api/market')
+  }
+})
