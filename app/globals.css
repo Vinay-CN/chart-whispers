@@ -100,6 +100,10 @@ small { display: block; font-size: .78rem; font-weight: 500; }
 
 .market-up { color: var(--up-ink); }
 .market-down { color: var(--down-ink); }
+/* A translated track-width wrapper lets the marker move without changing row layout. */
+.ladder-track { overflow: clip; overflow-clip-margin: 6px; }
+.ladder-marker { position: absolute; inset: 0; pointer-events: none; }
+.ladder-marker .ladder-current { left: 0; }
 .distance-pill { font-variant-numeric: tabular-nums; font-weight: 650; }
 .distance-pill.market-up { background: var(--up-bg); }
 .distance-pill.market-down { background: var(--down-bg); }

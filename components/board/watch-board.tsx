@@ -105,16 +105,28 @@ export function WatchBoard({ levels, catalog, initialBoards, initialMode, thresh
   const board = useRef<HTMLElement>(null)
   const reduced = useNoMotion()
   const filterKey = JSON.stringify([filters.status, [...filters.sectors].sort(), filters.limitEnabled && filters.max,
-    filters.mode, filters.timeframe])
+    filters.mode, filters.timeframe, filters.preset, filters.group, draft.active])
   const previousFilter = useRef(filterKey)
   useLayoutEffect(() => {
     const changed = previousFilter.current !== filterKey
     previousFilter.current = filterKey
     if (!changed || reduced || !board.current) return
-    const cards = Array.from(board.current.querySelectorAll<HTMLElement>('.board-tile')).slice(0, 8)
-    if (!cards.length) return
-    const fade = animate(cards, { opacity: [.8, 1] }, { duration: .16, delay: index => index * .03, ease: 'easeOut' })
-    return () => { fade.cancel(); cards.forEach(card => card.style.removeProperty('opacity')) }
+    // A new grid scope measures its container before mounting its tiles.
+    const root = board.current
+    let stop: (() => void) | undefined
+    function reveal() {
+      const targets = Array.from(root.querySelectorAll<HTMLElement>('.board-tile, .board-reserve'))
+        .filter(node => !node.closest('.board-sector:not([open])')).slice(0, 8)
+      if (targets.some(node => node.classList.contains('board-reserve'))) return
+      observer.disconnect()
+      if (!targets.length) return
+      const fade = animate(targets, { opacity: [.8, 1] }, { duration: .16, delay: index => index * .03, ease: 'easeOut' })
+      stop = () => { fade.cancel(); targets.forEach(card => card.style.removeProperty('opacity')) }
+    }
+    const observer = new MutationObserver(reveal)
+    observer.observe(root, { childList: true, subtree: true })
+    reveal()
+    return () => { observer.disconnect(); stop?.() }
   }, [filterKey, reduced])
   const { market, now, error } = useMarket(demo, levelSeries(levels))
   const rows = useMemo(() => scanRows(levels, catalog, market, now, filters.mode, threshold),

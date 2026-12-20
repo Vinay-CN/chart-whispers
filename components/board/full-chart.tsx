@@ -1,7 +1,7 @@
 'use client'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import Link from 'next/link'
 import { acceptQuote, positive } from '../../lib/core'
 import { toCoreQuote } from '../../lib/providers/types'
@@ -11,6 +11,7 @@ import { FuturesChange } from '../futures-oi'
 import { ExpiryBadge, formatChange, formatPrice, marketTone } from '../market-format'
 import { BacktestPanel, type BacktestAccess } from '../backtest-panel'
 import { LevelEditor } from '../level-editor'
+import { MotionSheet } from '../motion-sheet'
 import { FlashPrice, TabUnderline } from '../ui-motion'
 import { CandleChart } from './chart'
 import { useChartData } from './use-chart-data'
@@ -44,29 +45,8 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
   const [prompt, setPrompt] = useState('')
   const [sheetOpen, setSheetOpen] = useState(false)
   const [panel, setPanel] = useState<'levels' | 'references'>('levels')
-  const sheet = useRef<HTMLDialogElement>(null)
   const popup = useRef<HTMLDivElement>(null)
   const mobile = useSyncExternalStore(subscribe, isMobile, desktop)
-  useEffect(() => {
-    function reveal() {
-      const target = window.location.hash.slice(1)
-      if (!target.startsWith('level-')) return
-      const item = document.getElementById(target)
-      if (!item) return
-      if (mobile && !sheet.current?.open) {
-        setSheetOpen(true)
-        sheet.current?.showModal()
-      }
-      item.focus()
-      item.scrollIntoView({ block: 'center' })
-    }
-    const id = requestAnimationFrame(reveal)
-    window.addEventListener('hashchange', reveal)
-    return () => {
-      cancelAnimationFrame(id)
-      window.removeEventListener('hashchange', reveal)
-    }
-  }, [mobile])
   const { symbol } = instrument
   const { market, now, error, oi, oiError } = useChartData(demo, [symbol], timeframe, {
     ...overlays, previousDay: true,
@@ -78,6 +58,35 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
   const bars = market?.candles[symbol + ':' + timeframe]
   const recent = useMemo(() => bars?.slice(-180), [bars])
   const saved = useMemo(() => levels.filter(level => level.symbol === symbol), [levels, symbol])
+  const [focusTarget, setFocusTarget] = useState('')
+  const revealLevel = useEffectEvent(() => {
+    const target = window.location.hash.slice(1)
+    if (!saved.some(level => target === 'level-' + level.id)) return
+    setPanel('levels')
+    setFocusTarget(target)
+    if (mobile) setSheetOpen(true)
+  })
+  useEffect(() => {
+    const reveal = () => revealLevel()
+    const frame = requestAnimationFrame(reveal)
+    window.addEventListener('hashchange', reveal)
+    return () => {
+      cancelAnimationFrame(frame)
+      window.removeEventListener('hashchange', reveal)
+    }
+  }, [mobile, symbol])
+  // The mobile list mounts inside the modal. Wait for its focus trap before
+  // moving focus from the Done button to the requested level.
+  useEffect(() => {
+    if (!focusTarget || (mobile && !sheetOpen)) return
+    const frame = requestAnimationFrame(() => {
+      const item = document.getElementById(focusTarget)
+      item?.focus()
+      item?.scrollIntoView({ block: 'center' })
+      setFocusTarget('')
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [focusTarget, mobile, sheetOpen])
   const active = useMemo(() => saved.filter(level => level.active), [saved])
   const quote = market?.quotes[symbol]
   const accepted = acceptQuote(quote ? toCoreQuote(quote) : null, now, undefined, market?.calendar)
@@ -141,14 +150,18 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
     const source = line.kind === 'oi' && snapshot?.status === 'ok'
       ? 'Provider OI · ' + referenceTime(snapshot.capturedAt) + ' · Expiry ' + snapshot.expiry
       : '1D candles' + (asOf ? ' · ' + referenceTime(asOf) : '')
-    sheet.current?.close()
+    setSheetOpen(false)
     cancel()
     setDraft({ level: { ...newLevel(symbol, timeframe, line.price, kind, line.label + ' reference'),
       notes: 'Adopted ' + line.label + ' · ' + source } })
   }
 
+  function focusEditor() {
+    popup.current?.querySelector<HTMLElement>('input:not([type=hidden]),select')?.focus()
+  }
+
   useEffect(() => {
-    if (draft) popup.current?.querySelector<HTMLElement>('input:not([type=hidden]),select')?.focus()
+    if (draft) focusEditor()
   }, [draft])
 
   useEffect(() => {
@@ -216,7 +229,6 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
               onClick={() => start('support')}>Add level</button>
             {mobile && <button type="button" aria-haspopup="dialog" onClick={() => {
               cancel()
-              sheet.current?.showModal()
               setSheetOpen(true)
             }}>My levels</button>}
           </div>
@@ -235,14 +247,12 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
           {prompt ? <span role="status">{prompt} <button type="button" onClick={cancel}>Cancel</button></span> :
             <span className="chart-desktop-hint">Click to add · Drag to move · S / R to add · 1–5 for timeframe</span>}</div>
       </div>
-      {mobile ? <dialog className="chart-level-sheet filter-drawer" ref={sheet} aria-label="Chart levels" onClose={() => setSheetOpen(false)} onClick={event => {
-        if (event.target === sheet.current) sheet.current?.close()
-      }}>
-        <div className="chart-sheet-body">
-          <div className="page-head"><h2>{symbol} levels</h2><form method="dialog"><button>Done</button></form></div>
-          {management}
-        </div>
-      </dialog> : <aside className="stock-side-panel" aria-label="Chart levels">{management}</aside>}
+      <MotionSheet open={sheetOpen && mobile} mobile label="Chart levels" title={symbol + ' levels'}
+        bodyClass="chart-sheet-body" dismiss={() => setSheetOpen(false)}
+        onClosed={() => { setSheetOpen(false); focusEditor() }}>
+        {management}
+      </MotionSheet>
+      {!mobile && <aside className="stock-side-panel" aria-label="Chart levels">{management}</aside>}
     </div>
     <BacktestPanel {...{ demo, symbol, levels }} catalog={actions.catalog} access={backtest} defaultFrame={timeframe} />
   </section>

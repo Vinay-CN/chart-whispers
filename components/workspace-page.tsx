@@ -56,6 +56,6 @@ export async function WorkspacePage({ demo, screen, add, symbol, timeframe }: {
     activity = summary
     boards = (savedBoards?.data ?? []).map(row => ({ ...row, filters: readFilters(row.filters), layout: row.layout ?? {} }))
   }
-  return <Workspace key={screen + ':' + (symbol ?? '')}
+  return <Workspace key={(userId ?? 'demo') + ':' + screen + ':' + (symbol ?? '')}
     {...{ initial, screen, demo, config, userId, add, boards, instrument, frame, activity, stats, journalUnavailable }} catalog={instruments} />
 }

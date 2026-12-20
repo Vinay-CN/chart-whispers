@@ -49,6 +49,13 @@ flowchart LR
     Demo --> Mock[Mock market snapshot]
     Account[Signed-in routes] --> Auth[Supabase magic link]
     Account --> RLS[Supabase levels and templates with RLS]
+    Account -->|Disconnected level edits| Pending[Owner-specific browser queue]
+    Pending -->|Reconnect or retry| Session{Same signed-in owner?}
+    Session -->|Yes| Replay[Compare and apply with RLS and row lock]
+    Session -->|No| Pending
+    Replay -->|Confirmed| RLS
+    Replay -->|Conflict| Compare[Owner chooses a version]
+    Compare -->|Recheck baseline| Replay
     Account --> Activity[Dashboard status events and outcomes with RLS]
     Sheet[Review grid, paste or CSV] --> Preview[Review preview]
     Preview --> Review[Core review changes]

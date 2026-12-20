@@ -4,9 +4,16 @@ import { useEffect, useRef, useState } from 'react'
 import type { PriceQuote } from '../lib/providers/types'
 import type { MarketSnapshot } from '../lib/workspace/market'
 
+type DemoSnapshot = { requestBody: string; next: MarketSnapshot }
+function readSnapshots(key: string): DemoSnapshot[] {
+  const value = JSON.parse(localStorage.getItem(key) ?? '[]')
+  return Array.isArray(value) ? value : value?.requestBody ? [value] : []
+}
+
 export function useMarket(demo: boolean, series: readonly string[], view: 'scan' | 'history' | 'chart' | 'quotes' = 'scan') {
   const requestBody = JSON.stringify({ demo, series: [...new Set(series)].sort(), historyOnly: view === 'history', scanOnly: view === 'scan', quotesOnly: view === 'quotes', chart: view === 'chart' })
-  const storageKey = view === 'scan' ? 'chart-whispers:demo-market' : view === 'quotes' ? 'chart-whispers:demo-indices' : 'chart-whispers:demo-charts'
+  const storageKey = view === 'scan' ? 'chart-whispers:demo-market' : view === 'quotes' ? 'chart-whispers:demo-indices' :
+    view === 'chart' ? 'chart-whispers:demo-chart-pages' : 'chart-whispers:demo-charts'
   const hasSeries = series.length > 0
   const streamSymbol = view === 'chart' ? series[0]?.split(':')[0] : undefined
   const latestStream = useRef<{ symbol: string; quote: PriceQuote; heardAt: number } | null>(null)
@@ -42,15 +49,18 @@ export function useMarket(demo: boolean, series: readonly string[], view: 'scan'
         setFailure('')
         if (demo) {
           retry = snapshot.degraded
-          try { localStorage.setItem(storageKey, JSON.stringify({ requestBody, next: snapshot })) } catch {}
+          try {
+            const recent = view === 'chart' ? readSnapshots(storageKey).filter(row => row.requestBody !== requestBody).slice(0, 7) : []
+            localStorage.setItem(storageKey, JSON.stringify([{ requestBody, next: snapshot }, ...recent]))
+          } catch {}
         }
       } catch {
         if (abort.signal.aborted) return
         setFailure(requestBody)
         if (demo) {
           try {
-            const cached = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
-            if (cached?.requestBody === requestBody) setResult({ requestBody, snapshot: cached.next })
+            const cached = readSnapshots(storageKey).find(row => row.requestBody === requestBody)
+            if (cached) setResult({ requestBody, snapshot: cached.next })
           } catch {}
         }
       } finally {

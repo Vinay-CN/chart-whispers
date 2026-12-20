@@ -36,7 +36,9 @@ The adapter assembles OI from FULL quotes for listed NFO contracts. If any contr
 - Signed-in routes validate the Supabase user on the server. CRUD runs through the browser’s authenticated Supabase client under the existing RLS policies. The database handles signed-in level revisions. Demo revision changes use the same material fields through the core helper. Authenticated market requests fetch from the server provider.
 - The dashboard requests symbol/timeframe pairs with active levels. The server refreshes requested quotes in a shared process cache every five seconds and retains candles by symbol/timeframe. The core applies D1 freshness, nearest-level ranking, distance, ATR and filters. Outside the configured NSE session, the server caches completed daily closes separately from live quotes. The expiry badge uses the next listed future when available, while lot sizes come from the dated catalog.
 - A full symbol chart subscribes to the authenticated quote stream. The server holds the broker WebSocket and forwards the sanitized quote through server-sent events. The chart polls every two seconds while ticks are unavailable. The signed-in `/status` page reports connection, cache and mapping health.
-- The production service worker caches public demo pages and application assets. Signed-in pages and responses stay out of the service worker cache. Live account edits require connectivity.
+- The production service worker caches demo navigation, visited public chart documents and app assets. The browser retains up to eight recent demo chart snapshots and the latest demo scan. Private pages, authentication and API responses stay out of the service worker cache.
+- Signed-in level edits in an open workspace survive connectivity loss in an owner-specific browser queue. The UI projects changes in order, displays a pending count and retries on reconnect or re-entry. Supabase verifies the original account and compares each full baseline inside a row lock under RLS. A matching result after an interrupted request counts as confirmation. Otherwise a changed baseline pauses replay until the owner picks a version. The SQL function rechecks that choice against the version just displayed.
+- Apply the offline level migration before enabling replay. Queue entries include level notes and tags, so use a trusted browser and sync before clearing its storage. Private navigation, atomic batch review, settings, boards, journal and backtest saves require connectivity.
 
 ### Daily level review
 
@@ -56,11 +58,11 @@ The demo works without these environment variables. To test the production PWA l
 
 ## Motion principles
 
-Use Motion for feedback within a screen. Prices update immediately and tint toward green or red for 300 ms. Dashboard rows and shared tab underlines settle in 200 ms. Status chips crossfade in 150 ms and the ladder marker uses a short, non-bouncy spring.
+Use Motion for feedback within a screen. Prices update immediately and tint toward green or red for 300 ms. Dashboard rows and shared tab underlines settle in 200 ms. Status chips crossfade in 150 ms and the ladder marker translates across its track with a 220 ms spring without overshoot. Moving the marker leaves the row layout unchanged.
 
 Filter panels and their backdrops use a 220 ms ease-out. The Watch Board fades up to eight cards with 30 ms between starts when filters change. Only the chart drag preview is eased, over 65 ms. The drag gesture still saves the exact pointer price. Edge badges fade in 150 ms. Page navigation stays immediate.
 
-With `prefers-reduced-motion: reduce`, show final states immediately, including updated text, the ladder marker, filters and chart geometry. The app uses Motion's lightweight React elements with layout support, the mini DOM animator for price and board fades, and a single shared preference subscription.
+The server render and first hydration pass are static. With `prefers-reduced-motion: reduce`, show final states immediately, including updated text, the ladder marker, sheets, tab underlines and chart geometry. The app uses Motion's lightweight React elements with layout support, the mini DOM animator for price and board fades, and a single shared preference subscription.
 
 ## Watch Board
 

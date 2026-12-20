@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { offlineKey } from '../lib/db/offline-levels'
 import type { WorkspaceData } from '../lib/db/levels'
 import type { Board } from '../lib/workspace/board'
 import type { Activity } from '../lib/workspace/activity'
@@ -67,7 +68,10 @@ export function Settings({ database, userId, data, setData, busy, run, boards, a
       return
     }
     try {
-      localStorage.removeItem('chart-whispers:watch-board:v1:' + userId)
+      try {
+        localStorage.removeItem(offlineKey(userId))
+        localStorage.removeItem('chart-whispers:watch-board:v1:' + userId)
+      } catch { /* Continue signing out even if browser storage is disabled. */ }
       await database.auth.signOut({ scope: 'local' })
     } finally { window.location.replace('/') }
   }

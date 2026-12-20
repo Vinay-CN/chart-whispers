@@ -118,10 +118,11 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
           selected={active.sectors} onChange={sectors => change({ ...active, sectors })} />
       </div>
       <ActiveFilters value={{ ...active, status: '' }} change={next => change({ ...next, status: active.status })} />
-      {rows.length > 0 && (!market || error || market.degraded) &&
-        <p className="market-message" role="status">{error || market?.degraded ? 'Some market data is unavailable.' : 'Loading prices…'}</p>}
+      {rows.length > 0 && (error || market?.degraded) &&
+        <p className="market-message" role="status">Some market data is unavailable.</p>}
       {!visible.length ? <p className="panel">{rows.length ? 'No symbols match those filters.' : 'Add an active level to start tracking a symbol.'}</p> :
-        <div className="dashboard-list">{visible.map(row => {
+        <div className="dashboard-list" aria-busy={!market && !error}>{visible.map(row => {
+          const status = !market && !error ? 'Loading…' : row.chip
           const at = row.quoteAt ?? now
           const url = prefix + '/chart/' + encodeURIComponent(row.symbol) + (row.level ? '?timeframe=' + timeframeLabel(row.level.timeframe) : '')
           return <MotionArticle className="dashboard-card" key={row.symbol} data-testid={'symbol-' + row.symbol}
@@ -133,8 +134,8 @@ export function Dashboard({ levels, catalog, mode, threshold, setMode, demo, act
                   <small className="dashboard-sector"><span>{row.sector}</span><ExpiryBadge date={row.expiry} /></small></div>
               </div>
               <div className="dashboard-middle">
-                <div className="dashboard-signal"><StatusFade status={row.chip}>
-                  <span className={'signal-dot signal-' + statusTone(row.chip)} /><span className="signal-label">{row.chip}</span>
+                <div className="dashboard-signal"><StatusFade status={status}>
+                  <span className={'signal-dot signal-' + statusTone(status)} /><span className="signal-label">{status}</span>
                 </StatusFade>
                   <span className="dashboard-nearest">
                     {row.level && <strong>{row.level.label} {levelPrice(row.level, at)}</strong>}
