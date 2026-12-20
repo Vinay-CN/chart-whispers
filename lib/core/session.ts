@@ -31,8 +31,12 @@ function clock(value: string) {
   return (hours * 60 + minutes) * minute
 }
 
+export function sessionMidnight(at: number) {
+  return Math.floor((at + ist) / day) * day - ist
+}
+
 export function session(at: number, calendar: Calendar = {}) {
-  const midnight = Math.floor((at + ist) / day) * day - ist
+  const midnight = sessionMidnight(at)
   const open = midnight + clock(calendar.open ?? '09:15')
   const close = midnight + clock(calendar.close ?? '15:30')
   if (close <= open) throw new RangeError('Market close must follow open')

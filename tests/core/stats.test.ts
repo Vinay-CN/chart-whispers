@@ -44,3 +44,15 @@ describe('level statistics', () => {
       .toMatchObject({ reviewDue: false, far: true })
   })
 })
+
+it('defers an interval ending on Saturday through Monday’s holiday and a custom Tuesday open', () => {
+  const calendar = { holidays: ['2026-12-21'], open: '10:00' }
+  const reviewed = new Date(at('2026-12-18')).toISOString()
+  const open = Date.parse('2026-12-22T10:00:00+05:30')
+  expect(staleLevel(level, reviewed, open - 1, null, 1, calendar)).toBeNull()
+  expect(staleLevel(level, reviewed, open, null, 1, calendar)?.reviewDue).toBe(true)
+  expect(staleLevel(level, reviewed, open, null, 6, calendar)).toBeNull()
+  expect(staleLevel(level, reviewed, open, null, 0, calendar)).toBeNull()
+  expect(staleLevel(level, reviewed, open, null, 1.5, calendar)).toBeNull()
+  expect(staleLevel(level, reviewed, at('2026-12-26'), null, 1, calendar)?.reviewDue).toBe(true)
+})

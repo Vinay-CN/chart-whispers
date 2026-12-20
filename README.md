@@ -80,3 +80,11 @@ Choose Levels → Review for a virtual grid covering the full catalog. Existing 
 In speed mode press 1, 2, 3 or 4 for S1, S2, R1 or R2 and click a price. A accepts the selected suggestion, U confirms unchanged levels, and Enter advances. Press ? for help, / to search, or [ and ] to change Watch Board pages. On the full chart, S and R start a level, F fits all levels, and 1–5 select the timeframe.
 
 For screenshots, choose Import screenshot on Levels and select a local image with a linear price axis. Click two distinct axis marks and enter their prices. Click lines manually or use Detect lines, then check each price to save. The image stays in the browser. Run `npm ci` after updating dependencies. The dev and build scripts prepare the locally served OpenCV.js file. Apply the level review migration before using signed-in review.
+
+### Review and data controls
+
+Open Settings from the account menu. Set a review interval in days and choose percent or ATR. Stats groups resolved outcomes across 7, 30 or 90 market sessions. Review links open the matching level. Backtests replay the current levels on past candles and describe their historical behavior only.
+
+**Export all data** downloads `chart-whispers.json` with `schema: 1`, an ISO export time, a demo flag and arrays for levels, settings, boards, alert events, outcomes, journal entries, templates and backtest runs. Live exports use database column names and include reference, OI and per-level settings rows. Credentials, device secrets and worker checkpoints are excluded. Demo exports use the browser's saved records and example activity. Keep the file private.
+
+Apply the workspace-controls migration before using live export or deletion. To permanently erase a signed-in account, type DELETE and press the confirmation button. This removes the account, records, subscriptions and worker checkpoints. Downloaded backups remain on your device.

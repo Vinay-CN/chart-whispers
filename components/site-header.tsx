@@ -28,7 +28,7 @@ function applyTheme(theme: 'dark' | 'light') {
 export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | 'name'>[] }) {
   const pathname = usePathname()
   const router = useRouter()
-  const privatePage = routes.some(route => pathname === route.path) || pathname.startsWith('/chart/') || pathname === '/status' || pathname === '/review'
+  const privatePage = routes.some(route => pathname === route.path) || pathname.startsWith('/chart/') || pathname === '/status' || pathname === '/review' || pathname === '/settings'
   const demo = pathname.startsWith('/demo/')
   const mobileDashboard = pathname.endsWith('/dashboard')
   const prefix = privatePage ? '' : '/demo'
@@ -109,6 +109,7 @@ export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | '
             event.currentTarget.closest('details')?.removeAttribute('open')
             document.querySelector<HTMLDialogElement>('#shortcut-guide')?.showModal()
           }}>Keyboard shortcuts</button>
+          <Link href={prefix + '/settings'}>Settings</Link>
           <button type="button" aria-label="Toggle light or dark theme" onClick={toggleTheme}>Toggle theme</button>
           {privatePage ? <><Link href="/status">Market data status</Link><form action={signOut}><button>Sign out</button></form></> : <Link href="/login">Sign in</Link>}
         </div>

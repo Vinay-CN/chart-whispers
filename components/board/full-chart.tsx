@@ -47,6 +47,26 @@ export function FullChart({ instrument, levels, frame, demo, backtest, database,
   const sheet = useRef<HTMLDialogElement>(null)
   const popup = useRef<HTMLDivElement>(null)
   const mobile = useSyncExternalStore(subscribe, isMobile, desktop)
+  useEffect(() => {
+    function reveal() {
+      const target = window.location.hash.slice(1)
+      if (!target.startsWith('level-')) return
+      const item = document.getElementById(target)
+      if (!item) return
+      if (mobile && !sheet.current?.open) {
+        setSheetOpen(true)
+        sheet.current?.showModal()
+      }
+      item.focus()
+      item.scrollIntoView({ block: 'center' })
+    }
+    const id = requestAnimationFrame(reveal)
+    window.addEventListener('hashchange', reveal)
+    return () => {
+      cancelAnimationFrame(id)
+      window.removeEventListener('hashchange', reveal)
+    }
+  }, [mobile])
   const { symbol } = instrument
   const { market, now, error, oi, oiError } = useChartData(demo, [symbol], timeframe, {
     ...overlays, previousDay: true,

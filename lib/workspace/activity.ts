@@ -1,4 +1,6 @@
-import { day, hitRate, session, sessionDate } from '../core'
+import { hitRate, sessionMidnight } from '../core'
+import { recentSessionRange } from '../core/stats'
+import { configuredMarket } from '../providers/market-config'
 import type { SavedLevel } from './model'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { demoTime } from './market'
@@ -6,6 +8,19 @@ import { demoTime } from './market'
 type AlertKind = 'approaching' | 'touched' | 'broken'
 type Alert = { id: string; symbol: string; label: string | null; kind: AlertKind; price: number; at: number }
 export type Activity = { alerts: Alert[] | null; outcomes: { rate: number | null; held: number; total: number } | null }
+
+export async function workspaceAlerts(database: SupabaseClient, limit: number, through = Date.now(), from?: number): Promise<Activity['alerts']> {
+  const query = database.from('alert_events').select('id,kind,price,fired_at,levels(symbol,label)')
+    .lte('fired_at', new Date(through).toISOString()).order('fired_at', { ascending: false }).order('id').limit(limit)
+  if (from !== undefined) query.gte('fired_at', new Date(from).toISOString())
+  const events = await query
+  if (events.error) return null
+  return events.data.map(entry => {
+    const parent = Array.isArray(entry.levels) ? entry.levels[0] : entry.levels
+    return { id: entry.id, symbol: parent?.symbol ?? 'Level', label: parent?.label ?? null,
+      kind: entry.kind as AlertKind, price: entry.price, at: Date.parse(entry.fired_at) }
+  })
+}
 
 export async function workspaceActivity(database: SupabaseClient | null, demoLevels?: SavedLevel[]): Promise<Activity> {
   if (demoLevels) {
@@ -24,27 +39,12 @@ export async function workspaceActivity(database: SupabaseClient | null, demoLev
   if (!database) return { alerts: null, outcomes: null }
 
   const now = Date.now()
-  let start = now
-  let sessions = 0
-  while (sessions < 30) {
-    if (session(start)) sessions++
-    if (sessions < 30) start -= day
-  }
-  const midnight = (at: number) => new Date(sessionDate(at) + 'T00:00:00+05:30').toISOString()
-  const [events, respected, broken] = await Promise.all([
-    database.from('alert_events').select('id,kind,price,fired_at,levels(symbol,label)')
-      .gte('fired_at', midnight(now)).order('fired_at', { ascending: false }).limit(4),
-    database.from('level_outcomes').select('id', { head: true, count: 'exact' }).gte('recorded_at', midnight(start))
-      .eq('result', 'respected'),
-    database.from('level_outcomes').select('id', { head: true, count: 'exact' }).gte('recorded_at', midnight(start))
-      .eq('result', 'broken'),
+  const range = recentSessionRange(now, 30, configuredMarket())
+  const count = (result: 'respected' | 'broken') => database.from('level_outcomes').select('id', { head: true, count: 'exact' })
+    .gte('recorded_at', new Date(range.from).toISOString()).lte('recorded_at', new Date(range.to).toISOString()).eq('result', result)
+  const [alerts, respected, broken] = await Promise.all([
+    workspaceAlerts(database, 4, now, sessionMidnight(now)), count('respected'), count('broken'),
   ])
-
-  const alerts = events.error ? null : (events.data ?? []).map(entry => {
-    const parent = (Array.isArray(entry.levels) ? entry.levels[0] : entry.levels) as { symbol: string; label: string | null } | null
-    return { id: entry.id, symbol: parent?.symbol ?? 'Level', label: parent?.label ?? null,
-      kind: entry.kind as AlertKind, price: entry.price, at: Date.parse(entry.fired_at) }
-  })
   const held = respected.count ?? 0
   const total = held + (broken.count ?? 0)
   return { alerts, outcomes: respected.error || broken.error ? null : {

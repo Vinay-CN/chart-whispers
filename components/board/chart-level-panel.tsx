@@ -24,7 +24,7 @@ export function ChartLevelPanel({ levels, active, at, price, catalog, busy, pers
     {!levels.length && <p className="muted">No saved levels for this symbol.</p>}
     <ul className="chart-level-list">{levels.map(level => {
       const role = level.kind === 'trendline' ? level.trend_role : level.kind
-      return <li key={level.id} data-testid="chart-level" className={level.active ? '' : 'chart-level-inactive'}>
+      return <li id={'level-' + level.id} tabIndex={-1} key={level.id} data-testid="chart-level" className={level.active ? '' : 'chart-level-inactive'}>
         <div className="chart-level-name">
           <strong className={'tone-' + role}>{level.label}</strong>
           <strong>{levelPrice(level, at)}</strong>

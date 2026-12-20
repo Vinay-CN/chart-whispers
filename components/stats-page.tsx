@@ -52,28 +52,31 @@ function Breakdown({ title, rows, stock, prefix }: { title: string; rows: Row[];
   </section>
 }
 
-function StaleLevels({ demo, levels, busy, review, prefix }: {
-  demo: boolean; levels: SavedLevel[]; busy: boolean; review: (level: SavedLevel, deactivate: boolean) => void; prefix: string
+function StaleLevels({ demo, levels, busy, review, prefix, interval }: {
+  demo: boolean; levels: SavedLevel[]; busy: boolean; review: (level: SavedLevel, deactivate: boolean) => void; prefix: string; interval: number
 }) {
   const active = levels.filter(level => level.active)
   const { market, now, error } = useMarket(demo, active.map(level => level.symbol + ':1D'), 'quotes')
-  const [reviewClock] = useState(() => Date.now())
+  const [openedAt] = useState(() => Date.now())
+  const reviewClock = demo ? openedAt : now || openedAt
   const rows = active.flatMap(level => {
     const quote = market?.quotes[level.symbol]
     const accepted = acceptQuote(quote ? toCoreQuote(quote) : null, now, undefined, market?.calendar)
-    const stale = staleLevel(level, level.lastReviewedAt ?? level.createdAt ?? null, reviewClock, accepted)
+    const stale = staleLevel(level, level.lastReviewedAt ?? level.createdAt ?? null, reviewClock, accepted ?? market?.closedPrices?.[level.symbol] ?? null, interval, market?.calendar)
     return stale ? [{ level, ...stale }] : []
   })
   const unavailable = active.some(level => {
     const quote = market?.quotes[level.symbol]
+    if (market?.closedPrices?.[level.symbol]) return false
     return !quote || !acceptQuote(toCoreQuote(quote), now, undefined, market?.calendar)
   })
   return <section className="summary-card stale-levels">
     <h2>Stale levels</h2>
-    <small>Active levels due for review after 14 days, or more than 10% from price.</small>
+    <small>Active levels due for review after {interval} {interval === 1 ? 'day' : 'days'}, or more than 10% from price. <Link href={prefix + '/settings'}>Review interval</Link></small>
+    {market?.isOpen === false && <small>Market closed · distances use the last available close.</small>}
     {(error || unavailable) && <small>Distance is unavailable for levels without a fresh quote.</small>}
     {rows.length ? <ul>{rows.map(({ level, reviewDue, far, distance }) => <li key={level.id}>
-      <div><Link href={prefix + '/chart/' + encodeURIComponent(level.symbol)}>{level.symbol} · {level.label}</Link>
+      <div><Link href={prefix + '/chart/' + encodeURIComponent(level.symbol) + '#level-' + level.id}>{level.symbol} · {level.label}</Link>
         <small>{[reviewDue && 'Review due', far && distance !== null && distance.toFixed(1) + '% from price'].filter(Boolean).join(' · ')}</small>
       </div>
       <div className="actions">
@@ -84,12 +87,13 @@ function StaleLevels({ demo, levels, busy, review, prefix }: {
   </section>
 }
 
-export function StatsPage({ history, levels, catalog, demo, busy, review, access, activity, journal }: {
+export function StatsPage({ history, levels, catalog, demo, busy, review, access, activity, journal, interval }: {
+  interval: number
   history: StatsHistory; levels: SavedLevel[]; catalog: Instrument[]; demo: boolean; busy: boolean
   review: (level: SavedLevel, deactivate: boolean) => void; access: BacktestAccess; activity?: Activity; journal: JournalEntry[]
 }) {
   const [window, setWindow] = useState(30)
-  const stats = history.samples && aggregateStats(history.samples, recentSessionRange(history.now, window))
+  const stats = history.samples && aggregateStats(history.samples, recentSessionRange(history.now, window, history.calendar), history.calendar)
   const prefix = demo ? '/demo' : ''
   const entries = journal.flatMap(entry => {
     const level = levels.find(level => level.id === entry.level_id)
@@ -115,7 +119,7 @@ export function StatsPage({ history, levels, catalog, demo, busy, review, access
     </section>
     {stats && <div className="stats-breakdowns">{statsDimensions.map(dimension => <Breakdown
       key={dimension} title={titles[dimension]} rows={stats.by[dimension]} prefix={prefix} stock={dimension === 'symbol'} />)}</div>}
-    <StaleLevels {...{ demo, levels, busy, review, prefix }} />
+    <StaleLevels {...{ demo, levels, busy, review, prefix, interval }} />
     <BacktestPanel {...{ demo, levels, catalog, access }} />
     <div className="stats-breakdowns">
       <section className="summary-card stats-context">

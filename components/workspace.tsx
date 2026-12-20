@@ -19,6 +19,7 @@ import { demoTime } from '../lib/workspace/market'
 
 const Review = dynamic(() => import('./review/review').then(module => module.Review))
 const WatchBoard = dynamic(() => import('./board/watch-board').then(module => module.WatchBoard), { loading: () => <h1>Watch Board</h1> })
+const Settings = dynamic(() => import('./settings').then(module => module.Settings))
 const StatsPage = dynamic(() => import('./stats-page').then(module => module.StatsPage))
 const FullChart = dynamic(() => import('./board/full-chart').then(module => module.FullChart))
 
@@ -59,7 +60,7 @@ function readDemo(cache: string | null, fallback: WorkspaceData): WorkspaceData 
 }
 
 export function Workspace({ demo, screen, initial, config, userId, catalog, add, boards, instrument, frame, activity, stats, journalUnavailable }: {
-  demo: boolean; screen: 'levels' | 'review' | 'dashboard' | 'board' | 'chart' | 'stats'; initial: WorkspaceData; userId?: string
+  demo: boolean; screen: 'levels' | 'review' | 'dashboard' | 'board' | 'chart' | 'stats' | 'settings'; initial: WorkspaceData; userId?: string
   config: { url: string; key: string } | null; catalog: Instrument[]; add?: boolean
   boards: Board[]; instrument?: Instrument; frame: Frame; activity?: Activity; stats?: StatsHistory; journalUnavailable: boolean
 }) {
@@ -214,7 +215,8 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
       {screen === 'board' && (ready ? <WatchBoard {...{ catalog, demo, userId, database }}
         levels={data.levels} initialBoards={boards} initialMode={data.distanceMode} threshold={data.approachPct} /> : <h1>Watch Board</h1>)}
       {screen === 'chart' && instrument && <FullChart {...{ instrument, demo, frame, catalog, busy, persist, remove, run, journal, backtest, database }} levels={data.levels} />}
-      {screen === 'stats' && stats && <StatsPage history={stats} {...{ catalog, demo, busy, activity }}
+      {screen === 'settings' && ready && <Settings {...{ database, userId, data, setData, busy, run, boards, activity, stats }} />}
+      {screen === 'stats' && stats && <StatsPage history={stats} interval={data.staleReviewDays ?? 14} {...{ catalog, demo, busy, activity }}
         levels={data.levels} journal={journal.entries} access={backtest} review={(level, deactivate) =>
           void run(() => persist([deactivate ? { ...level, active: false } : { ...level, lastReviewedAt: new Date().toISOString() }]))} />}
       {screen === 'dashboard' && activity && <Dashboard levels={data.levels} {...{ catalog, demo, activity, setMode, busy, persist, remove, run }}

@@ -98,7 +98,7 @@ The Dashboard activity cards use RLS-scoped alert events for the current Kolkata
 
 ## Stats and historical replay
 
-Stats reads resolved `level_outcomes` under RLS. It counts back 7, 30 or 90 Kolkata trading sessions, includes the current session once it opens, and groups outcomes using the saved level's current label, role, timeframe and symbol. Sector comes from the catalog. Zero resolved outcomes display an empty state. The demo uses a fixed example history. Stale review uses the last review date or creation date and checks the 10% distance rule only with a fresh quote and valid projected bounds.
+Stats reads resolved `level_outcomes` under RLS. It counts back 7, 30 or 90 Kolkata trading sessions, includes the current session once it opens, and groups outcomes using the saved level's current label, role, timeframe and symbol. Sector comes from the catalog. Zero resolved outcomes display an empty state. The demo uses a fixed example history. Stale review uses the last review date or creation date and checks the 10% distance rule with a fresh quote during the session or a labeled last close after hours.
 
 The shared backtest panel on Stats and the symbol chart fetches historical candles from `PriceProvider` one symbol at a time. In signed-in mode the route validates the Supabase session. Demo uses the fixed MockProvider clock. The replay projects today's active level geometry at each completed candle close in the selected timeframe and passes one observation to the core state machine. A qualifying break close takes precedence. For a potential touch, an intersecting candle range contributes a contact sample at the candle timestamp. Later observations can resolve that episode. OHLC cannot recover the order of intrabar moves. The replay skips missing candles, lists gaps and excludes unresolved touches from hit rate.
 
@@ -107,3 +107,9 @@ Each completed run saves one row per replayed level under the existing composite
 ### Local screenshot import
 
 The browser decodes an image into a canvas with a maximum dimension of 2,400 pixels. Two user-provided axis points define a linear mapping in core. Detect lines starts a dedicated Web Worker that loads the local OpenCV.js asset on demand, applies Canny edge detection and a probabilistic Hough transform, and returns segments. Core groups near-horizontal strokes by row. Manual clicks work independently. Calibration changes clear the preview. Only individually checked levels go through the normal save path. The image and pixel data never leave the browser.
+
+### Review cadence and account controls
+
+Stats and the historical replay use the core outcome rules. Live session windows use the configured exchange calendar. An active level becomes due after the account interval (14 calendar days by default) measured from review or creation. A deadline outside market hours moves to the next eligible open. A due reminder remains until reviewed or deactivated. A gap over 10% can independently surface the level. The chart link focuses the exact record, including inside the mobile sheet.
+
+Settings exports a versioned JSON snapshot through an RLS-bound SQL function in one statement. The separate deletion function verifies the authenticated caller, matching account ID and typed confirmation, then deletes only that caller. Foreign keys remove the associated subscriptions and worker state. The browser uses the publishable key. Roll out the workspace controls migration before enabling these actions.
