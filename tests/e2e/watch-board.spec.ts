@@ -107,6 +107,10 @@ test('sixteen-card page mounts charts on scroll, paginates, and supports the mob
   await expect(page.getByTestId('watch-chart')).toHaveCount(16)
   await page.getByRole('button', { name: 'Next', exact: true }).click()
   await expect(page.getByTestId('watch-chart')).toHaveCount(13)
+  await page.keyboard.press('[')
+  await expect(page.getByTestId('watch-chart')).toHaveCount(16)
+  await page.keyboard.press(']')
+  await expect(page.getByTestId('watch-chart')).toHaveCount(13)
 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.getByLabel('Swipe through charts')).toBeVisible()

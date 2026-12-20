@@ -140,3 +140,17 @@ flowchart LR
     Replay --> Results[Counts and dark chart with touch markers]
     Results --> Save[Owned backtest runs or demo storage]
 ```
+
+### Screenshot import
+
+```mermaid
+flowchart LR
+  Image[Local image] --> Canvas[Canvas and two price anchors]
+  Canvas --> Click[Manual line clicks]
+  Canvas --> Worker[Local OpenCV.js Web Worker]
+  Worker --> Rows[Horizontal row candidates]
+  Rows --> Prices[Linear calibration]
+  Click --> Prices
+  Prices --> Confirm[Individual price confirmations]
+  Confirm --> Save[Existing level save path]
+```

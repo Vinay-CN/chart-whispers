@@ -61,7 +61,8 @@ export function Review({ levels, catalog, demo, persistReview }: {
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
       if (event.key.toLowerCase() !== 'k' || !(event.ctrlKey || event.metaKey) || event.altKey || event.defaultPrevented ||
-        document.querySelector('dialog[open]') || current) return
+        document.querySelector('dialog[open]') || current || (event.target instanceof HTMLElement &&
+          event.target.closest('input,textarea,select,[contenteditable]'))) return
       event.preventDefault()
       open({ rows })
     }

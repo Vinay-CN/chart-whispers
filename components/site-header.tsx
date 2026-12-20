@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { signOut } from '../app/login/actions'
 import type { Instrument } from '../lib/workspace/model'
+import { ShortcutHelp } from './shortcut-help'
 import { UiIcon } from './ui-icon'
 import { MarketStrip } from './market-strip'
 import { TabUnderline } from './ui-motion'
@@ -48,7 +49,7 @@ export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | '
     try { applyTheme(localStorage.getItem('chart-whispers:theme') === 'light' ? 'light' : 'dark') } catch {}
     function shortcut(event: KeyboardEvent) {
       const target = event.target
-      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || search.current?.open ||
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || document.querySelector('dialog[open]') ||
         (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select')))) return
       event.preventDefault()
       openSearch()
@@ -104,10 +105,15 @@ export function SiteHeader({ catalog }: { catalog: Pick<Instrument, 'symbol' | '
       </button>
       <details className="account-menu"><summary aria-label="Account and appearance" title="Account and appearance"><UiIcon name="user" /></summary>
         <div className="account-popover">
+          <button type="button" onClick={event => {
+            event.currentTarget.closest('details')?.removeAttribute('open')
+            document.querySelector<HTMLDialogElement>('#shortcut-guide')?.showModal()
+          }}>Keyboard shortcuts</button>
           <button type="button" aria-label="Toggle light or dark theme" onClick={toggleTheme}>Toggle theme</button>
           {privatePage ? <><Link href="/status">Market data status</Link><form action={signOut}><button>Sign out</button></form></> : <Link href="/login">Sign in</Link>}
         </div>
       </details>
+      <ShortcutHelp />
       <dialog ref={search} className="search-dialog panel" aria-label="Search symbols" onClick={event => {
         if (event.target === search.current) search.current.close()
       }}>

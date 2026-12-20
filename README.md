@@ -72,3 +72,11 @@ transaction.
 [TradingView Lightweight Charts™ v5](https://github.com/tradingview/lightweight-charts) under the
 [Apache License 2.0](https://github.com/tradingview/lightweight-charts/blob/v5.4.0/LICENSE).
 See the upstream [NOTICE](https://github.com/tradingview/lightweight-charts/blob/v5.4.0/NOTICE).
+
+### Daily review and chart imports
+
+Choose Levels → Review for a virtual grid covering the full catalog. Existing active levels carry forward by timeframe. Use Needs attention to review tracked rows, or select a sector to confirm it as unchanged. Paste from Excel or Sheets with Ctrl/Cmd + K. The preview shows changes before saving. Blank cells preserve existing prices. A symbol can also have a range such as `1400–1410`. The Review CSV contains Symbol, S1, S2, R1 and R2. Use the separate Levels CSV for full records.
+
+In speed mode press 1, 2, 3 or 4 for S1, S2, R1 or R2 and click a price. A accepts the selected suggestion, U confirms unchanged levels, and Enter advances. Press ? for help, / to search, or [ and ] to change Watch Board pages. On the full chart, S and R start a level, F fits all levels, and 1–5 select the timeframe.
+
+For screenshots, choose Import screenshot on Levels and select a local image with a linear price axis. Click two distinct axis marks and enter their prices. Click lines manually or use Detect lines, then check each price to save. The image stays in the browser. Run `npm ci` after updating dependencies. The dev and build scripts prepare the locally served OpenCV.js file. Apply the level review migration before using signed-in review.
