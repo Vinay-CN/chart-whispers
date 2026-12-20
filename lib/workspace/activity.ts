@@ -9,7 +9,7 @@ type AlertKind = 'approaching' | 'touched' | 'broken'
 type Alert = { id: string; symbol: string; label: string | null; kind: AlertKind; price: number; at: number }
 export type Activity = { alerts: Alert[] | null; outcomes: { rate: number | null; held: number; total: number } | null }
 
-export async function workspaceAlerts(database: SupabaseClient, limit: number, through: number, from?: number): Promise<Activity['alerts']> {
+export async function workspaceAlerts(database: SupabaseClient, limit: number, through = Date.now(), from?: number): Promise<Activity['alerts']> {
   const query = database.from('alert_events').select('id,kind,price,fired_at,levels(symbol,label)')
     .lte('fired_at', new Date(through).toISOString()).order('fired_at', { ascending: false }).order('id').limit(limit)
   if (from !== undefined) query.gte('fired_at', new Date(from).toISOString())

@@ -52,4 +52,4 @@
 .settings-page input, .settings-page select { width: min(100%, 280px); }
 .settings-page details > * { margin-block: 12px; }
 .settings-page summary { cursor: pointer; color: var(--down); }
-.chart-level-list li:target, [id^="level-"]:target { outline: 2px solid var(--up); outline-offset: -2px; }
+[id^="level-"]:focus, [id^="level-"]:target { outline: 2px solid var(--up); outline-offset: -2px; }

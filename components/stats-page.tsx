@@ -57,7 +57,8 @@ function StaleLevels({ demo, levels, busy, review, prefix, interval }: {
 }) {
   const active = levels.filter(level => level.active)
   const { market, now, error } = useMarket(demo, active.map(level => level.symbol + ':1D'), 'quotes')
-  const reviewClock = now || market?.now || 0
+  const [openedAt] = useState(() => Date.now())
+  const reviewClock = demo ? openedAt : now || openedAt
   const rows = active.flatMap(level => {
     const quote = market?.quotes[level.symbol]
     const accepted = acceptQuote(quote ? toCoreQuote(quote) : null, now, undefined, market?.calendar)
@@ -72,6 +73,7 @@ function StaleLevels({ demo, levels, busy, review, prefix, interval }: {
   return <section className="summary-card stale-levels">
     <h2>Stale levels</h2>
     <small>Active levels due for review after {interval} {interval === 1 ? 'day' : 'days'}, or more than 10% from price. <Link href={prefix + '/settings'}>Review interval</Link></small>
+    {market?.isOpen === false && <small>Market closed · distances use the last available close.</small>}
     {(error || unavailable) && <small>Distance is unavailable for levels without a fresh quote.</small>}
     {rows.length ? <ul>{rows.map(({ level, reviewDue, far, distance }) => <li key={level.id}>
       <div><Link href={prefix + '/chart/' + encodeURIComponent(level.symbol) + '#level-' + level.id}>{level.symbol} · {level.label}</Link>

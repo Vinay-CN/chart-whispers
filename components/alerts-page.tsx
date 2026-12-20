@@ -13,7 +13,7 @@ export async function AlertsPage({ demo }: { demo: boolean }) {
   } else {
     const supabase = await serverSupabase()
     if (!supabase || !(await supabase.auth.getUser()).data.user) redirect('/login')
-    entries = await workspaceAlerts(supabase, 100, Date.now())
+    entries = await workspaceAlerts(supabase, 100)
   }
 
   return <main className="shell stack">
