@@ -1,6 +1,7 @@
 import { notFound, redirect } from 'next/navigation'
 import { authConfig, serverSupabase } from '../lib/db/server'
-import { fromRow, type JournalEntry, type LevelRow, type WorkspaceData } from '../lib/db/levels'
+import { workspaceLevels } from '../lib/db/workspace-levels'
+import { fromRow, type JournalEntry, type WorkspaceData } from '../lib/db/levels'
 import { instruments, sampleLevels } from '../lib/workspace/server'
 import { workspaceActivity, type Activity } from '../lib/workspace/activity'
 import { demoOutcomes, statsHistory, type StatsHistory } from '../lib/workspace/stats'
@@ -32,7 +33,7 @@ export async function WorkspacePage({ demo, screen, add, symbol, timeframe }: {
     if (!auth.user) redirect('/login')
     userId = auth.user.id
     const [levels, templates, settings, savedBoards, summary, journal] = await Promise.all([
-      supabase.from('levels').select('*').order('created_at'),
+      workspaceLevels(supabase),
       supabase.from('level_templates').select('id,name,levels').order('name'),
       supabase.from('user_settings').select('distance_mode,approach_pct,cooldown_min,stale_review_days').maybeSingle(),
       screen === 'board' ? supabase.from('boards').select('id,name,filters,layout').order('name') : null,
@@ -40,10 +41,10 @@ export async function WorkspacePage({ demo, screen, add, symbol, timeframe }: {
       screen === 'chart' || screen === 'levels' || screen === 'stats' ? supabase.from('journal_entries')
         .select('id,level_id,note,created_at').order('created_at', { ascending: false }) : null,
     ])
-    if (levels.error || templates.error || settings.error || savedBoards?.error) {
+    if (!levels || templates.error || settings.error || savedBoards?.error) {
       return <main className="landing"><div className="panel">Could not load your workspace. Reload to retry.</div></main>
     }
-    initial.levels = (levels.data as LevelRow[]).map(fromRow)
+    initial.levels = levels.map(fromRow)
     if (screen === 'stats') stats = await statsHistory(supabase, initial.levels, instruments)
     initial.templates = templates.data
     journalUnavailable = !!journal?.error
