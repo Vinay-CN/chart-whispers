@@ -11,6 +11,7 @@ import type { BacktestRecord } from './backtest-panel'
 import type { Activity } from '../lib/workspace/activity'
 import { Dashboard } from './dashboard'
 import { Levels } from './levels'
+import { OfflineStatus, useOfflineLevels } from './offline-levels'
 import type { Board, Frame } from '../lib/workspace/board'
 
 import { applyDemoReview, type ReviewChange } from '../lib/core/review'
@@ -69,9 +70,11 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
   const ready = useSyncExternalStore(noop, hydrated, hydrating)
   const [database] = useState(() => config ? createBrowserClient(config.url, config.key) : null)
   const [live, setLive] = useState(initial)
-  const [busy, setBusy] = useState(false)
+  const offline = useOfflineLevels(userId, database, live, setLive)
+  const [saving, setBusy] = useState(false)
+  const busy = saving || offline.syncing
   const [message, setMessage] = useState('')
-  const data = demo ? readDemo(cache, initial) : live
+  const data = demo ? readDemo(cache, initial) : { ...live, levels: offline.levels }
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
@@ -103,10 +106,12 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
     })
     else {
       if (!database || !userId) throw new Error('Sign in to save your levels.')
+      if (!navigator.onLine || offline.queue.length) return offline.enqueue(levels)
       const edit = levels.length === 1 ? previous.get(levels[0].id) : undefined
       const query = edit ? database.from('levels').update(toRow(levels[0], userId))
         .eq('id', edit.id).eq('revision', edit.revision) : database.from('levels').insert(levels.map(level => toRow(level, userId)))
       const result = await query.select('*')
+      if (result.status === 0) return offline.enqueue(levels)
       if (result.error || result.data.length !== levels.length) throw new Error('Could not save those levels. Reload and try again.')
       saved = (result.data as LevelRow[]).map(fromRow)
     }
@@ -126,14 +131,21 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
       return
     }
     if (!database || !userId) throw new Error('Sign in to review your levels.')
+    if (!navigator.onLine || offline.queue.length || offline.syncing) {
+      throw new Error('Reconnect and sync pending levels before saving a review.')
+    }
     setData({ ...data, levels: await saveReview(database, data.levels, changes) })
     router.refresh()
   }
 
   async function remove(id: string) {
     if (database) {
-      const result = await database.from('levels').delete().eq('id', id)
-      if (result.error) throw new Error('Could not delete the level.')
+      const previous = data.levels.find(level => level.id === id)
+      if (!previous) throw new Error('Level unavailable. Reload your workspace.')
+      if (!navigator.onLine || offline.queue.length) return offline.enqueue([], id)
+      const result = await database.from('levels').delete().eq('id', id).eq('revision', previous.revision).select('id')
+      if (result.status === 0) return offline.enqueue([], id)
+      if (result.error || result.data.length !== 1) throw new Error('Could not delete the level. Reload and compare changes.')
     }
     setData({ ...data, levels: data.levels.filter(level => level.id !== id),
       journal: data.journal?.filter(entry => entry.level_id !== id) })
@@ -208,7 +220,8 @@ export function Workspace({ demo, screen, initial, config, userId, catalog, add,
 
   return (
     <main className="shell">
-      {message && <p className="flash" role="status">{message}</p>}
+      <OfflineStatus state={offline} demo={demo} />
+      {message && (!offline.queue.length || message !== 'Saved.') && <p className="flash" role="status">{message}</p>}
       {screen === 'review' && (ready ? <Review {...{ catalog, demo, persistReview }} levels={data.levels} /> : <h1>Review</h1>)}
       {screen === 'levels' && (ready ? <Levels {...{ catalog, demo, persist, remove, saveTemplate, run, busy }}
         journal={journal} levels={data.levels} templates={data.templates} add={!!add} /> : <h1>Levels</h1>)}

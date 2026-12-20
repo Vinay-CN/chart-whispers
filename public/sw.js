@@ -1,5 +1,6 @@
-const CACHE = 'chart-whispers-shell-7'
-const demoPages = new Set(['/demo/dashboard', '/demo/levels', '/demo/board', '/demo/alerts', '/demo/stats', '/demo/settings'])
+const CACHE = 'chart-whispers-shell-8'
+const demoPages = new Set(['/demo/dashboard', '/demo/levels', '/demo/board', '/demo/alerts', '/demo/stats', '/demo/review', '/demo/settings'])
+const publicPage = path => demoPages.has(path) || /^\/demo\/chart\/[^/]+$/.test(path)
 
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
@@ -32,12 +33,12 @@ self.addEventListener('fetch', event => {
       const cache = await caches.open(CACHE)
       try {
         const response = await fetch(request)
-        if (demoPages.has(url.pathname) && response.ok && !response.redirected) {
+        if (publicPage(url.pathname) && response.ok && !response.redirected) {
           await cache.put(url.pathname, response.clone())
         }
         return response
       } catch {
-        return (demoPages.has(url.pathname) && await cache.match(url.pathname)) ||
+        return (publicPage(url.pathname) && await cache.match(url.pathname)) ||
           await cache.match('/offline.html') || Response.error()
       }
     })())
